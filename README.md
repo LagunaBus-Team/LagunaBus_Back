@@ -50,3 +50,4 @@ El workflow solo publica un resultado de CI; no activa protecciones por sí mism
 ## Crear el equipo de Code Owners
 
 En una organización, abre **Organization → Teams → New team**, crea el equipo de revisores, agrega integrantes y dale permiso de escritura (`Write`) en este repositorio. En `.github/CODEOWNERS`, usa `* @organizacion/slug-del-equipo`. En una cuenta personal no hay equipos de organización: usa `* @usuario-github` y dale permiso de escritura a esa cuenta. Cambia los ejemplos antes de activar la exigencia de Code Owners.
+_
