@@ -11,10 +11,16 @@ API REST de LagunaBus. Este repositorio contiene únicamente el backend; la docu
 
 ```powershell
 npm ci
+npm run check:setup
+npm test
 npm run dev
 ```
 
-El servidor escucha por defecto en `http://localhost:3000`; la comprobación inicial está disponible en `GET http://localhost:3000/api/v1/health`. Este scaffold no carga archivos `.env`; si necesitas cambiar el puerto en PowerShell, define `$env:PORT = "3001"` antes de arrancarlo.
+`npm run check:setup` comprueba Node.js 24, dependencias y archivos necesarios. El servidor escucha por defecto en `http://localhost:3000`; `GET http://localhost:3000/api/v1/health` solo comprueba que la API responde. Este scaffold no carga archivos `.env` y todavía no conecta a Supabase. Si necesitas cambiar el puerto en PowerShell, define `$env:PORT = "3001"` antes de arrancarlo.
+
+## Configuración de Supabase
+
+Los scripts SQL de esquema y datos ficticios, además de los pasos para ejecutarlos desde el panel de Supabase, están en [`supabase/README.md`](supabase/README.md). El modelo canónico del proyecto sigue marcado como propuesto; revisa las decisiones pendientes antes de usarlo con datos reales. Ejecutar esos scripts en Supabase es un paso manual y no forma parte de `npm run check:setup` ni de las pruebas locales.
 
 ## Pruebas
 
