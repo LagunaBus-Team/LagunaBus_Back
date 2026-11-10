@@ -1,12 +1,24 @@
 import express from 'express';
+import cors from 'cors';
+import { manejarErrores, rutaNoEncontrada } from './middlewares/errores.js';
+import authRoutes from './routes/auth.routes.js';
 
 const app = express();
 
 app.disable('x-powered-by');
+app.use(cors({
+  origin: process.env.CORS_ORIGIN ?? 'http://localhost:5173',
+  credentials: true,
+}));
 app.use(express.json({ limit: '100kb' }));
 
-app.get('/api/v1/health', (_request, response) => {
-  response.status(200).json({ status: 'ok' });
+app.get('/api/v1/health', (_req, res) => {
+  res.status(200).json({ status: 'ok' });
 });
+
+app.use('/api/v1/auth', authRoutes);
+
+app.use(rutaNoEncontrada);
+app.use(manejarErrores);
 
 export default app;
