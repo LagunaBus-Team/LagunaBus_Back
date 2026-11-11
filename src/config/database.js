@@ -4,7 +4,7 @@ const supabaseUrl = process.env.SUPABASE_URL;
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 if (!supabaseUrl || !supabaseServiceKey) {
-  throw new Error('Faltan variables de entorno: SUPABASE_URL y/o SUPABASE_SERVICE_ROLE_KEY');
+  console.warn('ADVERTENCIA: Faltan variables SUPABASE_URL y/o SUPABASE_SERVICE_ROLE_KEY. Las operaciones de BD no funcionarán.');
 }
 
 const clienteOpciones = {
@@ -15,8 +15,14 @@ const clienteOpciones = {
   },
 };
 
-// Cliente principal para auth (signIn, signUp, getUser)
-export const supabase = createClient(supabaseUrl, supabaseServiceKey, clienteOpciones);
+export const supabase = createClient(
+  supabaseUrl ?? 'http://localhost',
+  supabaseServiceKey ?? 'placeholder',
+  clienteOpciones
+);
 
-// Cliente separado para queries de BD — nunca toca auth, siempre usa service_role
-export const db = createClient(supabaseUrl, supabaseServiceKey, clienteOpciones);
+export const db = createClient(
+  supabaseUrl ?? 'http://localhost',
+  supabaseServiceKey ?? 'placeholder',
+  clienteOpciones
+);
