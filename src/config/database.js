@@ -4,12 +4,25 @@ const supabaseUrl = process.env.SUPABASE_URL;
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 if (!supabaseUrl || !supabaseServiceKey) {
-  throw new Error('Faltan variables de entorno: SUPABASE_URL y/o SUPABASE_SERVICE_ROLE_KEY');
+  console.warn('ADVERTENCIA: Faltan variables SUPABASE_URL y/o SUPABASE_SERVICE_ROLE_KEY. Las operaciones de BD no funcionarán.');
 }
 
-export const supabase = createClient(supabaseUrl, supabaseServiceKey, {
+const clienteOpciones = {
   auth: {
     autoRefreshToken: false,
     persistSession: false,
+    detectSessionInUrl: false,
   },
-});
+};
+
+export const supabase = createClient(
+  supabaseUrl ?? 'http://localhost',
+  supabaseServiceKey ?? 'placeholder',
+  clienteOpciones
+);
+
+export const db = createClient(
+  supabaseUrl ?? 'http://localhost',
+  supabaseServiceKey ?? 'placeholder',
+  clienteOpciones
+);
