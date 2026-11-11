@@ -1,8 +1,8 @@
-import { supabase } from '../config/database.js';
+import { db } from '../config/database.js';
 
 export const UsuarioModel = {
   async buscarPorId(id) {
-    const { data: profile } = await supabase
+    const { data: profile } = await db
       .from('profiles')
       .select('id, nombre, usuario, estado_cuenta, fecha_creacion')
       .eq('id', id)
@@ -10,7 +10,7 @@ export const UsuarioModel = {
 
     if (!profile) return null;
 
-    const { data: roles } = await supabase
+    const { data: roles } = await db
       .from('profile_roles')
       .select('role')
       .eq('profile_id', id);
@@ -19,7 +19,7 @@ export const UsuarioModel = {
   },
 
   async buscarPorUsuario(nombreUsuario) {
-    const { data } = await supabase
+    const { data } = await db
       .from('profiles')
       .select('id, usuario')
       .eq('usuario', nombreUsuario)
@@ -28,12 +28,21 @@ export const UsuarioModel = {
   },
 
   async obtenerRolPrincipal(id) {
-    const { data } = await supabase
+    const { data, error } = await db
       .from('profile_roles')
       .select('role')
       .eq('profile_id', id);
 
-    if (!data || data.length === 0) return 'usuario';
+    if (error) {
+      console.error('[obtenerRolPrincipal] error:', error.message);
+      return 'usuario';
+    }
+
+    if (!data || data.length === 0) {
+      console.warn('[obtenerRolPrincipal] sin roles para id:', id);
+      return 'usuario';
+    }
+
     if (data.some(r => r.role === 'application_admin')) return 'admin';
     if (data.some(r => r.role === 'route_admin')) return 'admin';
     return 'usuario';
@@ -44,7 +53,7 @@ export const UsuarioModel = {
     if (nombre !== undefined) campos.nombre = nombre;
     if (usuario !== undefined) campos.usuario = usuario;
 
-    const { data, error } = await supabase
+    const { data, error } = await db
       .from('profiles')
       .update(campos)
       .eq('id', id)
@@ -60,7 +69,7 @@ export const UsuarioModel = {
   },
 
   async desactivar(id) {
-    const { data, error } = await supabase
+    const { data, error } = await db
       .from('profiles')
       .update({ estado_cuenta: 'deactivated' })
       .eq('id', id)
@@ -72,7 +81,7 @@ export const UsuarioModel = {
   },
 
   async asignarRol(id, rol) {
-    const { error } = await supabase
+    const { error } = await db
       .from('profile_roles')
       .upsert({ profile_id: id, role: rol });
 
