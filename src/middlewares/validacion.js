@@ -1,6 +1,6 @@
-export function validar(schema) {
+export function validar(schema, propiedad = 'body') {
   return (req, res, next) => {
-    const resultado = schema.safeParse(req.body);
+    const resultado = schema.safeParse(req[propiedad]);
     if (!resultado.success) {
       return res.status(400).json({
         ok: false,
@@ -8,7 +8,7 @@ export function validar(schema) {
         errores: resultado.error.flatten().fieldErrors,
       });
     }
-    req.body = resultado.data;
+    req[propiedad] = resultado.data;
     next();
   };
 }

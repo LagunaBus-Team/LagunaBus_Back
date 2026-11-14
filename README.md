@@ -16,7 +16,16 @@ npm test
 npm run dev
 ```
 
-`npm run check:setup` comprueba Node.js 24, dependencias y archivos necesarios. El servidor escucha por defecto en `http://localhost:3000`; `GET http://localhost:3000/api/v1/health` solo comprueba que la API responde. Este scaffold no carga archivos `.env` y todavía no conecta a Supabase. Si necesitas cambiar el puerto en PowerShell, define `$env:PORT = "3001"` antes de arrancarlo.
+`npm run check:setup` comprueba Node.js 24, dependencias y archivos necesarios. El servidor escucha por defecto en `http://localhost:3000`; `GET http://localhost:3000/api/v1/health` solo comprueba que la API responde. `npm run dev` carga `.env`; el módulo de rutas requiere `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` para leer y escribir en Supabase. Si necesitas cambiar el puerto en PowerShell, define `$env:PORT = "3001"` antes de arrancarlo.
+
+## API de rutas
+
+- `GET /api/v1/rutas` y `GET /api/v1/rutas/:id`: lectura pública.
+- `POST /api/v1/rutas`: crea una ruta para el `route_admin` autenticado y asigna ese perfil como administrador de la ruta.
+- `PATCH /api/v1/rutas/:id`: actualiza una ruta solo si el usuario autenticado conserva el rol `route_admin` y es su administrador asignado.
+- `DELETE /api/v1/rutas/:id`: realiza baja lógica (`activo: false`) con la misma autorización; no elimina filas ni relaciones.
+
+Las mutaciones requieren `Authorization: Bearer <token>` de Supabase Auth. La asignación de `route_admin` se verifica en `profile_roles` en cada mutación; actualmente no hay un endpoint para otorgar ese rol. La tabla y el contrato están basados en el esquema candidato documentado en [`supabase/README.md`](supabase/README.md); este cambio no aplica el SQL ni valida conectividad con un proyecto Supabase.
 
 ## Configuración de Supabase
 
