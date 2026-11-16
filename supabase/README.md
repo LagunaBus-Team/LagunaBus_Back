@@ -28,6 +28,8 @@ Back implementa lectura pública en `GET /api/v1/rutas` y `GET /api/v1/rutas/:id
 
 La API consulta `profile_roles` para comprobar el rol vigente y `routes.route_admin_profile_id` para comprobar la propiedad. No hay un endpoint para asignar el rol `route_admin`; su provisión no forma parte de este módulo. Como el cliente administrativo del backend usa la clave de servicio, no expongas `SUPABASE_SERVICE_ROLE_KEY` al frontend ni compartas esa credencial. RLS sin políticas bloquea el acceso directo desde `anon` y `authenticated`, mientras la autorización del endpoint se aplica en Back.
 
+En desarrollo local, las mutaciones pueden probarse temporalmente sin token/rol con `NODE_ENV=development` y `RUTAS_SIN_PROTECCION=true`; esa opción omite autenticación, rol y propiedad únicamente en el módulo de rutas. La validación de entradas permanece activa para respetar las restricciones del esquema. No habilites esta opción con datos reales.
+
 ## Seguridad y alcance
 
 - RLS queda habilitado en las diez tablas sin políticas para `anon` ni `authenticated`. El acceso directo por la API REST de Supabase permanece denegado; el backend opera mediante su cliente administrativo y aplica autorización en sus endpoints.

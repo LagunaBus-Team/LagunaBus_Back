@@ -22,7 +22,7 @@ const camposRuta = {
   tarifa: z.number().min(0).max(999999.99).nullable().optional(),
   horario_inicio: horaSchema.nullable().optional(),
   horario_fin: horaSchema.nullable().optional(),
-  frecuencia_minutos: z.number().int().positive().nullable().optional(),
+  frecuencia_minutos: z.number().int().positive().max(2147483647).nullable().optional(),
   color_hex: z.string().regex(/^#[\da-fA-F]{6}$/).nullable().optional(),
   activo: z.boolean().optional(),
   estado_dato: z.enum(['demo', 'estimado', 'verificado']).optional(),
@@ -35,6 +35,10 @@ const camposRuta = {
 export const rutaIdSchema = z.object({
   id: z.string().uuid('El identificador de ruta debe ser un UUID válido.'),
 });
+
+export const listarRutasQuerySchema = z.object({
+  activo: z.enum(['true', 'false']).optional(),
+}).strict();
 
 export const crearRutaSchema = z.object(camposRuta)
   .strict()

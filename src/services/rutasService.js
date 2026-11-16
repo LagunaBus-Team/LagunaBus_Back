@@ -1,4 +1,5 @@
 import { db } from '../config/database.js';
+import { rutasSinProteccionEnDesarrollo } from '../config/rutas.js';
 
 const columnasRuta = [
   'id',
@@ -11,6 +12,7 @@ const columnasRuta = [
   'frecuencia_minutos',
   'color_hex',
   'activo',
+  'route_admin_profile_id',
   'estado_dato',
   'fuente_dato',
   'verificado_en',
@@ -35,6 +37,8 @@ function manejarErrorBaseDatos(error) {
 
 export function crearRutasService(clienteDb = db) {
   async function verificarRouteAdmin(profileId) {
+    if (rutasSinProteccionEnDesarrollo()) return;
+
     const { data, error } = await clienteDb
       .from('profile_roles')
       .select('profile_id')
@@ -59,6 +63,8 @@ export function crearRutasService(clienteDb = db) {
   }
 
   async function verificarPropiedad(id, profileId) {
+    if (rutasSinProteccionEnDesarrollo()) return;
+
     await verificarRouteAdmin(profileId);
     const propietarioId = await buscarPropietario(id);
     if (propietarioId !== profileId) {
@@ -67,11 +73,12 @@ export function crearRutasService(clienteDb = db) {
   }
 
   return {
-    async listar() {
-      const { data, error } = await clienteDb
+    async listar({ activo } = {}) {
+      let consulta = clienteDb
         .from('routes')
-        .select(columnasRuta)
-        .order('nombre', { ascending: true });
+        .select(columnasRuta);
+      if (activo !== undefined) consulta = consulta.eq('activo', activo);
+      const { data, error } = await consulta.order('nombre', { ascending: true });
 
       if (error) throw error;
       return data;
@@ -93,7 +100,7 @@ export function crearRutasService(clienteDb = db) {
 
       const { data, error } = await clienteDb
         .from('routes')
-        .insert({ ...datos, route_admin_profile_id: profileId })
+        .insert({ ...datos, route_admin_profile_id: profileId ?? null })
         .select(columnasRuta)
         .single();
 
@@ -104,17 +111,23 @@ export function crearRutasService(clienteDb = db) {
     async actualizar(id, datos, profileId) {
       await verificarPropiedad(id, profileId);
 
-      const { data, error } = await clienteDb
+      let consulta = clienteDb
         .from('routes')
         .update(datos)
-        .eq('id', id)
-        .eq('route_admin_profile_id', profileId)
-        .select(columnasRuta)
-        .maybeSingle();
+        .eq('id', id);
+      if (!rutasSinProteccionEnDesarrollo()) {
+        consulta = consulta.eq('route_admin_profile_id', profileId);
+      }
+      const { data, error } = await consulta.select(columnasRuta).maybeSingle();
 
       if (error) manejarErrorBaseDatos(error);
       if (!data) {
-        throw errorHttp('Solo el administrador asignado puede modificar esta ruta.', 403);
+        throw errorHttp(
+          rutasSinProteccionEnDesarrollo()
+            ? 'Ruta no encontrada.'
+            : 'Solo el administrador asignado puede modificar esta ruta.',
+          rutasSinProteccionEnDesarrollo() ? 404 : 403
+        );
       }
 
       return data;
@@ -123,17 +136,23 @@ export function crearRutasService(clienteDb = db) {
     async eliminar(id, profileId) {
       await verificarPropiedad(id, profileId);
 
-      const { data, error } = await clienteDb
+      let consulta = clienteDb
         .from('routes')
         .update({ activo: false })
-        .eq('id', id)
-        .eq('route_admin_profile_id', profileId)
-        .select(columnasRuta)
-        .maybeSingle();
+        .eq('id', id);
+      if (!rutasSinProteccionEnDesarrollo()) {
+        consulta = consulta.eq('route_admin_profile_id', profileId);
+      }
+      const { data, error } = await consulta.select(columnasRuta).maybeSingle();
 
       if (error) manejarErrorBaseDatos(error);
       if (!data) {
-        throw errorHttp('Solo el administrador asignado puede modificar esta ruta.', 403);
+        throw errorHttp(
+          rutasSinProteccionEnDesarrollo()
+            ? 'Ruta no encontrada.'
+            : 'Solo el administrador asignado puede modificar esta ruta.',
+          rutasSinProteccionEnDesarrollo() ? 404 : 403
+        );
       }
 
       return data;

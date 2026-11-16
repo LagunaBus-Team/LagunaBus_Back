@@ -2,9 +2,12 @@ import { rutasService } from '../services/rutasService.js';
 import { creado, noEncontrado, ok } from '../utils/respuestas.js';
 
 export const rutasController = {
-  async listar(_req, res, next) {
+  async listar(req, res, next) {
     try {
-      ok(res, await rutasService.listar());
+      const activo = req.rutasQuery?.activo;
+      ok(res, await rutasService.listar({
+        activo: activo === undefined ? undefined : activo === 'true',
+      }));
     } catch (error) {
       next(error);
     }
@@ -22,7 +25,7 @@ export const rutasController = {
 
   async crear(req, res, next) {
     try {
-      creado(res, await rutasService.crear(req.body, req.usuario.id));
+      creado(res, await rutasService.crear(req.body, req.usuario?.id));
     } catch (error) {
       next(error);
     }
@@ -30,7 +33,7 @@ export const rutasController = {
 
   async actualizar(req, res, next) {
     try {
-      ok(res, await rutasService.actualizar(req.params.id, req.body, req.usuario.id));
+      ok(res, await rutasService.actualizar(req.params.id, req.body, req.usuario?.id));
     } catch (error) {
       next(error);
     }
@@ -38,7 +41,7 @@ export const rutasController = {
 
   async eliminar(req, res, next) {
     try {
-      ok(res, await rutasService.eliminar(req.params.id, req.usuario.id));
+      ok(res, await rutasService.eliminar(req.params.id, req.usuario?.id));
     } catch (error) {
       next(error);
     }

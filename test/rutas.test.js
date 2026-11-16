@@ -18,9 +18,11 @@ function crearClienteDb({ rutas = [], roles = [routeAdminId] } = {}) {
       this.tabla = tabla;
       this.operacion = 'select';
       this.filtros = [];
+      this.columnas = null;
     }
 
-    select() {
+    select(columnas) {
+      this.columnas = columnas;
       return this;
     }
 
@@ -59,12 +61,22 @@ function crearClienteDb({ rutas = [], roles = [routeAdminId] } = {}) {
       return Promise.resolve().then(() => this.ejecutar(false)).then(resolve, reject);
     }
 
+    proyectar(ruta) {
+      if (!this.columnas) return { ...ruta };
+      return Object.fromEntries(
+        this.columnas.split(',').map((columna) => {
+          const nombre = columna.trim();
+          return [nombre, ruta[nombre]];
+        })
+      );
+    }
+
     ejecutar(exigirUno) {
       if (this.tabla === 'profile_roles') {
         const profileId = this.filtros.find(([campo]) => campo === 'profile_id')?.[1];
         const role = this.filtros.find(([campo]) => campo === 'role')?.[1];
         const data = roles.includes(profileId) && role === 'route_admin'
-          ? { profile_id: profileId }
+          ? this.proyectar({ profile_id: profileId, role })
           : null;
         return Promise.resolve({ data, error: null });
       }
@@ -81,14 +93,14 @@ function crearClienteDb({ rutas = [], roles = [routeAdminId] } = {}) {
         }
         const ruta = { id: `00000000-0000-4000-8000-${String(siguienteId++).padStart(12, '0')}`, ...this.datos };
         rutas.push(ruta);
-        return Promise.resolve({ data: { ...ruta }, error: null });
+        return Promise.resolve({ data: this.proyectar(ruta), error: null });
       }
 
       if (this.operacion === 'update') {
         const ruta = encontrados[0];
         if (!ruta) return Promise.resolve({ data: null, error: null });
         Object.assign(ruta, this.datos);
-        return Promise.resolve({ data: { ...ruta }, error: null });
+        return Promise.resolve({ data: this.proyectar(ruta), error: null });
       }
 
       if (exigirUno && !encontrados[0]) {
@@ -96,7 +108,7 @@ function crearClienteDb({ rutas = [], roles = [routeAdminId] } = {}) {
       }
 
       return Promise.resolve({
-        data: this.multiple ? encontrados.map((ruta) => ({ ...ruta })) : encontrados[0] ?? null,
+        data: this.multiple ? encontrados.map((ruta) => this.proyectar(ruta)) : encontrados[0] ? this.proyectar(encontrados[0]) : null,
         error: null,
       });
     }
@@ -114,8 +126,20 @@ function rutaFixture(overrides = {}) {
     id: routeId,
     numero: '12',
     nombre: 'Ruta Centro',
+    descripcion: null,
+    tarifa: null,
+    horario_inicio: null,
+    horario_fin: null,
+    frecuencia_minutos: null,
+    color_hex: '#555555',
     activo: true,
     route_admin_profile_id: routeAdminId,
+    estado_dato: 'demo',
+    fuente_dato: null,
+    verificado_en: null,
+    geometria_original: null,
+    geometria_actual: null,
+    fecha_creacion: '2026-11-13T12:00:00.000Z',
     ...overrides,
   };
 }
@@ -124,6 +148,7 @@ test('ruta de creaciÃ³n valida campos, datos verificados y campos desconocidos',
   assert.equal(crearRutaSchema.safeParse({ nombre: 'Centro' }).success, true);
   assert.equal(crearRutaSchema.safeParse({ nombre: '   ' }).success, false);
   assert.equal(crearRutaSchema.safeParse({ nombre: 'Centro', route_admin_profile_id: otherAdminId }).success, false);
+  assert.equal(crearRutaSchema.safeParse({ nombre: 'Centro', frecuencia_minutos: 2147483648 }).success, false);
   assert.equal(crearRutaSchema.safeParse({ nombre: 'Centro', estado_dato: 'verificado' }).success, false);
   assert.equal(crearRutaSchema.safeParse({
     nombre: 'Centro',
@@ -140,10 +165,41 @@ test('actualizar ruta requiere al menos un campo y no acepta campos de asignaciÃ
 });
 
 test('lectura de rutas es pÃºblica en el servicio e incluye la ruta por identificador', async () => {
-  const clienteDb = crearClienteDb({ rutas: [rutaFixture()] });
+  const clienteDb = crearClienteDb({
+    rutas: [
+      rutaFixture(),
+      rutaFixture({
+        id: 'f06ebcec-3722-44e1-9af7-30e2a9925bb8',
+        nombre: 'Ruta Inactiva',
+        activo: false,
+      }),
+    ],
+  });
   const service = crearRutasService(clienteDb);
 
-  assert.equal((await service.listar()).length, 1);
+  const rutas = await service.listar();
+  assert.equal(rutas.length, 2);
+  const rutasActivas = await service.listar({ activo: true });
+  assert.deepEqual(rutasActivas.map((ruta) => ruta.nombre), ['Ruta Centro']);
+  assert.deepEqual(Object.keys(rutas[0]), [
+    'id',
+    'numero',
+    'nombre',
+    'descripcion',
+    'tarifa',
+    'horario_inicio',
+    'horario_fin',
+    'frecuencia_minutos',
+    'color_hex',
+    'activo',
+    'route_admin_profile_id',
+    'estado_dato',
+    'fuente_dato',
+    'verificado_en',
+    'geometria_original',
+    'geometria_actual',
+    'fecha_creacion',
+  ]);
   assert.equal((await service.buscarPorId(routeId)).nombre, 'Ruta Centro');
   assert.equal(await service.buscarPorId(otherAdminId), null);
 });
@@ -169,6 +225,32 @@ test('actualizar y eliminar requieren el route_admin propietario; eliminar es lÃ
 
   const eliminada = await service.eliminar(routeId, routeAdminId);
   assert.equal(eliminada.activo, false);
+});
+
+test('el acceso temporal en desarrollo permite mutar rutas sin rol ni propietario', async () => {
+  const nodeEnvAnterior = process.env.NODE_ENV;
+  const accesoAnterior = process.env.RUTAS_SIN_PROTECCION;
+  process.env.NODE_ENV = 'development';
+  process.env.RUTAS_SIN_PROTECCION = 'true';
+
+  try {
+    const clienteDb = crearClienteDb({ rutas: [rutaFixture()] });
+    const service = crearRutasService(clienteDb);
+
+    const creada = await service.crear({ nombre: 'Ruta de prueba' });
+    assert.equal(creada.route_admin_profile_id, null);
+
+    const actualizada = await service.actualizar(routeId, { nombre: 'Ruta editada' });
+    assert.equal(actualizada.nombre, 'Ruta editada');
+
+    const eliminada = await service.eliminar(routeId);
+    assert.equal(eliminada.activo, false);
+  } finally {
+    if (nodeEnvAnterior === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = nodeEnvAnterior;
+    if (accesoAnterior === undefined) delete process.env.RUTAS_SIN_PROTECCION;
+    else process.env.RUTAS_SIN_PROTECCION = accesoAnterior;
+  }
 });
 
 test('el servicio transforma nÃºmeros duplicados en conflictos y propaga fallos de base de datos', async () => {
