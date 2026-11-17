@@ -1,6 +1,6 @@
 # Configuración inicial de Supabase (borrador)
 
-El backend todavía no usa un cliente Supabase ni valida tokens o consultas a la base de datos. Estos scripts preparan un esquema candidato; no prueban conectividad desde la API.
+El backend usa Supabase Auth para validar tokens y la tabla `routes` para el CRUD de rutas. Estos scripts preparan un esquema candidato; el contrato de la API depende de esa tabla, pero el esquema no se aplica automáticamente ni se prueba conectividad desde las pruebas locales.
 
 `01-schema.sql` implementa las diez tablas del diccionario propuesto en `LagunaBus_README/README.md`, sección 3.8. Ese diccionario no declara el esquema aprobado. Antes de usar datos reales, revisa el modelo y las decisiones de retención con el equipo. En particular, el esquema restringe la eliminación de usuarios con reseñas, deja el acceso público cerrado y no crea permisos administrativos.
 
@@ -20,11 +20,19 @@ El backend todavía no usa un cliente Supabase ni valida tokens o consultas a la
 5. Si quieres cargar los ejemplos de usuario, reemplaza `REPLACE_WITH_TEST_ACCOUNT_EMAIL` en [`scripts/02-demo-data.sql`](scripts/02-demo-data.sql) por el correo de esa cuenta de prueba. En SQL Editor ejecuta el script completo. Sin una cuenta de prueba, cargará la ruta, paradas, relación y unidad ficticias, e informará que omitió reseña y reporte.
 6. Confirma en Table Editor que los registros agregados tienen `estado_dato = demo`; las paradas de prueba no contienen coordenadas. No publiques estos fixtures como rutas reales.
 
-`02-demo-data.sql` usa UUID fijos y `ON CONFLICT`, por lo que puede repetirse para restablecer los registros de demostración. No borres usuarios de prueba hasta que el equipo determine la retención de reseñas. No asignes roles `route_admin` o `application_admin` a cuentas reales: la API todavía no implementa autorización.
+`02-demo-data.sql` usa UUID fijos y `ON CONFLICT`, por lo que puede repetirse para restablecer los registros de demostración. No borres usuarios de prueba hasta que el equipo determine la retención de reseñas.
+
+## API de rutas
+
+Back implementa lectura pública en `GET /api/v1/rutas` y `GET /api/v1/rutas/:id`. Crear (`POST`), actualizar (`PATCH`) y dar de baja (`DELETE`) requiere un token válido de Supabase Auth y el rol `route_admin`. Quien crea la ruta queda como su administrador asignado; solo ese perfil puede modificarla o darla de baja. DELETE conserva la fila y sus referencias, marcando `activo = false`. La lista incluye rutas activas e inactivas para que el estado se pueda consultar.
+
+La API consulta `profile_roles` para comprobar el rol vigente y `routes.route_admin_profile_id` para comprobar la propiedad. No hay un endpoint para asignar el rol `route_admin`; su provisión no forma parte de este módulo. Como el cliente administrativo del backend usa la clave de servicio, no expongas `SUPABASE_SERVICE_ROLE_KEY` al frontend ni compartas esa credencial. RLS sin políticas bloquea el acceso directo desde `anon` y `authenticated`, mientras la autorización del endpoint se aplica en Back.
+
+En desarrollo local, las mutaciones pueden probarse temporalmente sin token/rol con `NODE_ENV=development` y `RUTAS_SIN_PROTECCION=true`; esa opción omite autenticación, rol y propiedad únicamente en el módulo de rutas. La validación de entradas permanece activa para respetar las restricciones del esquema. No habilites esta opción con datos reales.
 
 ## Seguridad y alcance
 
-- RLS queda habilitado en las diez tablas sin políticas para `anon` ni `authenticated`. El acceso por la API REST de Supabase permanecerá denegado hasta que el equipo diseñe y revise políticas adecuadas.
-- No desactives RLS, no añadas políticas abiertas y no uses la clave `service_role` en el frontend. El backend actual no necesita credenciales de Supabase.
+- RLS queda habilitado en las diez tablas sin políticas para `anon` ni `authenticated`. El acceso directo por la API REST de Supabase permanece denegado; el backend opera mediante su cliente administrativo y aplica autorización en sus endpoints.
+- No desactives RLS, no añadas políticas abiertas y no uses la clave `service_role` en el frontend.
 - `npm run check:setup` y `npm test` son comprobaciones locales; ninguna se conecta a Supabase. `GET /api/v1/health` comprueba solo que Express responde.
-- El script de esquema no es una migración aplicada. No hay CLI de Supabase configurada ni verificación de ejecución remota en esta tarea.
+- El script de esquema sigue siendo un borrador y no fue aplicado ni validado contra un proyecto remoto en esta tarea. No hay CLI de Supabase configurada ni verificación de ejecución remota.

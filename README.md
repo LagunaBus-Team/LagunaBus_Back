@@ -16,7 +16,78 @@ npm test
 npm run dev
 ```
 
-`npm run check:setup` comprueba Node.js 24, dependencias y archivos necesarios. El servidor escucha por defecto en `http://localhost:3000`; `GET http://localhost:3000/api/v1/health` solo comprueba que la API responde. Este scaffold no carga archivos `.env` y todavía no conecta a Supabase. Si necesitas cambiar el puerto en PowerShell, define `$env:PORT = "3001"` antes de arrancarlo.
+`npm run check:setup` comprueba Node.js 24, dependencias y archivos necesarios. El servidor escucha por defecto en `http://localhost:3000`; `GET http://localhost:3000/api/v1/health` solo comprueba que la API responde. `npm run dev` carga `.env`; el módulo de rutas requiere `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` para leer y escribir en Supabase. Si necesitas cambiar el puerto en PowerShell, define `$env:PORT = "3001"` antes de arrancarlo.
+
+## API de rutas
+
+- `GET /api/v1/rutas` y `GET /api/v1/rutas/:id`: lectura pública. La colección acepta `?activo=true` o `?activo=false`; sin filtro devuelve todas las rutas.
+- `POST /api/v1/rutas`: crea una ruta para el `route_admin` autenticado y asigna ese perfil como administrador de la ruta.
+- `PATCH /api/v1/rutas/:id`: actualiza una ruta solo si el usuario autenticado conserva el rol `route_admin` y es su administrador asignado.
+- `DELETE /api/v1/rutas/:id`: realiza baja lógica (`activo: false`) con la misma autorización; no elimina filas ni relaciones.
+
+Las mutaciones requieren `Authorization: Bearer <token>` de Supabase Auth. La asignación de `route_admin` se verifica en `profile_roles` en cada mutación; actualmente no hay un endpoint para otorgar ese rol. La tabla y el contrato están basados en el esquema candidato documentado en [`supabase/README.md`](supabase/README.md); este cambio no aplica el SQL ni valida conectividad con un proyecto Supabase.
+
+Para pruebas locales de este módulo, puedes abrir temporalmente las mutaciones sin token ni rol definiendo `$env:NODE_ENV = 'development'` y `$env:RUTAS_SIN_PROTECCION = 'true'` en PowerShell antes de iniciar el servidor. El valor predeterminado es `false`; la apertura solo se habilita con ambos valores exactos y nunca en `production`. Aunque se omite autenticación, rol y propiedad, las validaciones de los datos siguen activas. No habilites esta opción con datos o servicios reales.
+
+### Contrato de request y response
+
+Las respuestas exitosas usan `{ "ok": true, "data": ... }`; los errores incluyen `ok: false` y un mensaje. Cada objeto de ruta devuelve todas las columnas de `routes`, incluyendo `route_admin_profile_id`. No devuelve automáticamente relaciones de `route_stops`, `stops` o `units`; por ahora la API implementa CRUD de la tabla `routes`, no de las diez tablas del esquema.
+
+`POST /api/v1/rutas` requiere `nombre`. Los campos restantes son opcionales o tienen valores por defecto en PostgreSQL. `id`, `route_admin_profile_id` y `fecha_creacion` son administrados por el servidor. Ejemplo completo:
+
+```json
+{
+  "numero": "TEST-01",
+  "nombre": "Ruta de prueba",
+  "descripcion": "Ruta ficticia para pruebas",
+  "tarifa": 12.5,
+  "horario_inicio": "06:00:00",
+  "horario_fin": "22:00:00",
+  "frecuencia_minutos": 15,
+  "color_hex": "#555555",
+  "activo": true,
+  "estado_dato": "demo",
+  "fuente_dato": "Prueba local",
+  "verificado_en": null,
+  "geometria_original": {
+    "type": "LineString",
+    "coordinates": [[-103.45, 25.55], [-103.44, 25.56]]
+  },
+  "geometria_actual": null
+}
+```
+
+La respuesta de creación y consulta tiene la forma siguiente; las propiedades opcionales pueden ser `null`:
+
+```json
+{
+  "ok": true,
+  "data": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "numero": "TEST-01",
+    "nombre": "Ruta de prueba",
+    "descripcion": "Ruta ficticia para pruebas",
+    "tarifa": 12.5,
+    "horario_inicio": "06:00:00",
+    "horario_fin": "22:00:00",
+    "frecuencia_minutos": 15,
+    "color_hex": "#555555",
+    "activo": true,
+    "route_admin_profile_id": null,
+    "estado_dato": "demo",
+    "fuente_dato": "Prueba local",
+    "verificado_en": null,
+    "geometria_original": {
+      "type": "LineString",
+      "coordinates": [[-103.45, 25.55], [-103.44, 25.56]]
+    },
+    "geometria_actual": null,
+    "fecha_creacion": "2026-11-13T18:00:00.000Z"
+  }
+}
+```
+
+`PATCH /api/v1/rutas/{id}` acepta uno o más campos editables con el mismo formato (por ejemplo `{ "nombre": "Ruta actualizada" }`). Los valores se validan contra las restricciones del esquema SQL; esta validación no se desactiva para evitar escrituras incompatibles con la base de datos.
 
 ## Configuración de Supabase
 
