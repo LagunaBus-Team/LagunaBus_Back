@@ -42,5 +42,5 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     console.log('Dependencias y scripts SQL requeridos encontrados.');
   }
 
-  console.log('Supabase: conexión no comprobada; el backend aún no tiene integración configurada.');
+  console.log('Conexión a Supabase y variables de entorno: no comprobadas.');
 }
