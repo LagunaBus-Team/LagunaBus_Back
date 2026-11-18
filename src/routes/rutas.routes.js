@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { rutasSinProteccionEnDesarrollo } from '../config/rutas.js';
 import { rutasController } from '../controllers/rutasController.js';
+import { routeStopsController } from '../controllers/routeStopsController.js';
 import { requerirAutenticacion } from '../middlewares/autenticacion.js';
 import { validar } from '../middlewares/validacion.js';
 import {
@@ -41,5 +42,10 @@ router.patch(
   rutasController.actualizar
 );
 router.delete('/:id', requerirAccesoRutas, validar(rutaIdSchema, 'params'), rutasController.eliminar);
+
+router.get('/:id/paradas',                     routeStopsController.listarParadasDeRuta);
+router.post('/:id/paradas',    requerirAccesoRutas, routeStopsController.asignar);
+router.put('/:id/paradas/orden', requerirAccesoRutas, routeStopsController.reordenar);
+router.delete('/:id/paradas/:paradaId', requerirAccesoRutas, routeStopsController.quitar);
 
 export default router;

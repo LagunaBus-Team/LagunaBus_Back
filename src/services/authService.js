@@ -55,7 +55,6 @@ export const authService = {
       throw Object.assign(new Error(`No se pudo crear la cuenta: ${error.message}`), { status: 400 });
     }
 
-    // Crear perfil manualmente (el trigger puede no dispararse con admin.createUser)
     const { error: profileError } = await supabase
       .from('profiles')
       .upsert({ id: data.user.id, nombre, usuario: nombreUsuario ?? null });
@@ -64,7 +63,6 @@ export const authService = {
       console.error('Error creando perfil:', profileError.message);
     }
 
-    // Asignar rol 'user' en profile_roles
     await supabase
       .from('profile_roles')
       .upsert({ profile_id: data.user.id, role: 'user' });
