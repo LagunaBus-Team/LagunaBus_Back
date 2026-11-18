@@ -1,4 +1,5 @@
 import { ParadaModel } from '../models/Parada.js';
+import { db } from '../config/database.js';
 
 export const paradasService = {
   async listar({ activo, busqueda } = {}) {
@@ -32,6 +33,8 @@ export const paradasService = {
 
   async eliminar(id) {
     await this.obtener(id);
+    const { error: errRS } = await db.from('route_stops').delete().eq('parada_id', id);
+    if (errRS) throw errRS;
     return ParadaModel.eliminar(id);
   },
 };
