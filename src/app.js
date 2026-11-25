@@ -2,6 +2,8 @@ import express from 'express';
 import cors from 'cors';
 import { manejarErrores, rutaNoEncontrada } from './middlewares/errores.js';
 import authRoutes    from './routes/auth.routes.js';
+import alertasRoutes from './routes/alertas.routes.js';
+import reportesRoutes from './routes/reportes.routes.js';
 import paradasRoutes from './routes/paradas.routes.js';
 import rutasRoutes from './routes/rutas.routes.js';
 
@@ -19,6 +21,8 @@ app.get('/api/v1/health', (_req, res) => {
 });
 
 app.use('/api/v1/auth',    authRoutes);
+app.use('/api/v1/alertas', alertasRoutes);
+app.use('/api/v1/reportes', reportesRoutes);
 app.use('/api/v1/paradas', paradasRoutes);
 app.use('/api/v1/rutas', rutasRoutes);
 
