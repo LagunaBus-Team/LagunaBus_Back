@@ -89,9 +89,28 @@ La respuesta de creación y consulta tiene la forma siguiente; las propiedades o
 
 `PATCH /api/v1/rutas/{id}` acepta uno o más campos editables con el mismo formato (por ejemplo `{ "nombre": "Ruta actualizada" }`). Los valores se validan contra las restricciones del esquema SQL; esta validación no se desactiva para evitar escrituras incompatibles con la base de datos.
 
+## API de reportes
+
+- `POST /api/v1/reportes`: crea un incidente ciudadano autenticado.
+- Campos: `tipo` obligatorio; `ruta_id` y/o `parada_id`; `latitud` y `longitud` opcionales juntas; `descripcion` opcional hasta 2000 caracteres.
+- Tipos reales: `bloqueo`, `choque`, `desvio`, `lentitud`. Estado inicial: `pendiente`.
+- Máximo: 5 reportes por usuario por día UTC. El backend consulta y aplica el límite; el Front solo ofrece feedback.
+- RLS no tiene políticas en `incident_reports`, por lo que las escrituras del backend deben ejecutarse con la credencial de servicio configurada en el servidor.
+- Cuando el reporte incluye `ruta_id`, el backend evalúa automáticamente la generación de alertas: 4 personas distintas en una ventana de 60 minutos.
+
+## API de alertas
+
+- `GET /api/v1/alertas`: lista alertas de las rutas asignadas al `route_admin` autenticado. Acepta `?estado=pendiente|en_revision|confirmada|descartada|resuelta` y `?ruta_id=<uuid>`.
+- `PATCH /api/v1/alertas/:id/estado`: actualiza el estado de una alerta propia. El cuerpo es `{ "estado": "en_revision" }`; las transiciones permitidas son pendiente → en revisión/confirmada/descartada, en revisión → confirmada/descartada y confirmada → resuelta.
+- Ambos endpoints requieren token Bearer y verifican en el backend la asignación de la ruta; ser administrador global por sí solo no permite revisar alertas de rutas ajenas.
+- Cada alerta listada incluye `ruta: { id, numero, nombre }` para identificarla en el panel sin exponer solo el UUID.
+- `ALERTAS_UMBRAL` configura el mínimo de reportantes distintos (predeterminado: `4`); `ALERTAS_VENTANA_MINUTOS` configura la ventana (predeterminado: `60`). Ambos valores deben ser enteros positivos.
+
+El servicio `alertasService.evaluarAcumulacion({ rutaId, tipo })` calcula la cantidad de usuarios distintos con reportes no archivados dentro de la ventana y genera o actualiza una alerta al alcanzar el umbral. Tras una alerta descartada o resuelta, requiere el umbral completo de usuarios distintos con reportes posteriores al `ventana_fin` anterior antes de generar otra; así no reactiva la misma evidencia. El módulo de reportes de CM-36 debe invocarlo después de guardar un reporte asociado a una ruta; ese módulo aún no está implementado en esta rama, por lo que la generación automática todavía no está conectada a una petición de usuario. La consulta y revisión también requieren las tablas `incident_reports` y `admin_alerts`; no se aplicó ninguna migración.
+
 ## Configuración de Supabase
 
-Los scripts SQL de esquema y datos ficticios, además de los pasos para ejecutarlos desde el panel de Supabase, están en [`supabase/README.md`](supabase/README.md). El modelo canónico del proyecto sigue marcado como propuesto; revisa las decisiones pendientes antes de usarlo con datos reales. Ejecutar esos scripts en Supabase es un paso manual y no forma parte de `npm run check:setup` ni de las pruebas locales.
+Los scripts SQL de esquema y datos ficticios, además de los pasos para ejecutarlos desde el panel de Supabase, están en [`supabase/README.md`](supabase/README.md). El modelo canónico del proyecto sigue marcado como propuesto; revisa las decisiones pendientes antes de usarlo con datos reales. Ejecutar esos scripts en Supabase es un paso manual y no forma parte de `npm run check:setup` ni de las pruebas locales. Para inventariar el esquema que ya está aplicado sin modificarlo, usa el diagnóstico de solo lectura [`supabase/diagnostics/inspect-current-schema.sql`](supabase/diagnostics/inspect-current-schema.sql); compara objetos observados con el modelo propuesto del README canónico.
 
 ## Pruebas
 
