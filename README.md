@@ -107,6 +107,17 @@ La respuesta de creación y consulta tiene la forma siguiente; las propiedades o
 - `ALERTAS_UMBRAL` configura el mínimo de reportantes distintos (predeterminado: `4`); `ALERTAS_VENTANA_MINUTOS` configura la ventana (predeterminado: `60`). Ambos valores deben ser enteros positivos.
 
 El servicio `alertasService.evaluarAcumulacion({ rutaId, tipo })` calcula la cantidad de usuarios distintos con reportes no archivados dentro de la ventana y genera o actualiza una alerta al alcanzar el umbral. Tras una alerta descartada o resuelta, requiere el umbral completo de usuarios distintos con reportes posteriores al `ventana_fin` anterior antes de generar otra; así no reactiva la misma evidencia. El módulo de reportes de CM-36 debe invocarlo después de guardar un reporte asociado a una ruta; ese módulo aún no está implementado en esta rama, por lo que la generación automática todavía no está conectada a una petición de usuario. La consulta y revisión también requieren las tablas `incident_reports` y `admin_alerts`; no se aplicó ninguna migración.
+## API de paradas (CM-29)
+
+La implementación está publicada en la rama `CM-29-modulo-de-paradas` (commit `a3c853d`); aún no está integrada en `devl`.
+
+- Lectura pública: `GET /api/v1/paradas?activo=true|false&busqueda=...`, `GET /api/v1/paradas/:id` y `GET /api/v1/paradas/:id/rutas`.
+- Gestión de paradas: `POST /api/v1/paradas`, `PUT /api/v1/paradas/:id`, `PATCH /api/v1/paradas/:id/activar`, `PATCH /api/v1/paradas/:id/desactivar` y `DELETE /api/v1/paradas/:id`. Las mutaciones requieren autenticación y rol `admin`; eliminar una parada también elimina sus relaciones en `route_stops`.
+- Relación ruta-parada: `GET /api/v1/rutas/:id/paradas`, `POST /api/v1/rutas/:id/paradas`, `PUT /api/v1/rutas/:id/paradas/orden` y `DELETE /api/v1/rutas/:id/paradas/:paradaId?sentido=ida|vuelta`. La relación conserva sentido y orden.
+- Nombre, descripción y coordenadas se validan en la API; latitud y longitud deben enviarse juntas. La lectura no requiere autenticación.
+- Las mutaciones de relaciones requieren token, pero la rama actual no comprueba que quien modifica la relación sea administrador propietario de la ruta. El bypass de autenticación solo aplica en desarrollo cuando se habilita expresamente; revisar la autorización de propiedad antes de usar con datos reales.
+
+Usa esta sección junto con los README de ambos repositorios en la rama CM-29. La información no describe el checkout `devl` hasta que los cambios sean integrados.
 
 ## Configuración de Supabase
 

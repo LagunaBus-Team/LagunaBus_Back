@@ -1,6 +1,17 @@
 import { supabase } from '../config/database.js';
 import { UsuarioModel } from '../models/Usuario.js';
 
+function crearUsuarioAutenticado(authUser, perfil, rol) {
+  return {
+    id: authUser.id,
+    correo: authUser.email,
+    nombre: perfil?.nombre ?? authUser.user_metadata?.nombre ?? null,
+    nombreUsuario: perfil?.usuario ?? authUser.user_metadata?.usuario ?? null,
+    foto: authUser.user_metadata?.foto ?? null,
+    rol,
+  };
+}
+
 export const authService = {
   async login({ correo, contrasena }) {
     const { data, error } = await supabase.auth.signInWithPassword({
@@ -15,14 +26,9 @@ export const authService = {
       throw Object.assign(new Error('Correo o contraseña incorrectos.'), { status: 401 });
     }
 
+    const perfil = await UsuarioModel.buscarPorId(data.user.id);
     const rol = await UsuarioModel.obtenerRolPrincipal(data.user.id);
-
-    const usuario = {
-      id: data.user.id,
-      correo: data.user.email,
-      nombre: data.user.user_metadata?.nombre ?? null,
-      rol,
-    };
+    const usuario = crearUsuarioAutenticado(data.user, perfil, rol);
 
     return { usuario, token: data.session.access_token };
   },
@@ -77,10 +83,21 @@ export const authService = {
       correo: data.user.email,
       nombre,
       nombreUsuario: nombreUsuario ?? null,
+      foto: null,
       rol: 'usuario',
     };
 
     return { usuario, token: loginData?.session?.access_token ?? null };
+  },
+
+  async actualizarFoto(id, foto) {
+    const { data: actual, error: errorConsulta } = await supabase.auth.admin.getUserById(id);
+    if (errorConsulta || !actual?.user) throw errorConsulta ?? new Error('No se pudo consultar el usuario.');
+
+    const { error } = await supabase.auth.admin.updateUserById(id, {
+      user_metadata: { ...actual.user.user_metadata, foto },
+    });
+    if (error) throw error;
   },
 
   async verificarToken(token) {
@@ -90,14 +107,10 @@ export const authService = {
       throw Object.assign(new Error('Token inválido o expirado.'), { status: 401 });
     }
 
+    const perfil = await UsuarioModel.buscarPorId(data.user.id);
     const rol = await UsuarioModel.obtenerRolPrincipal(data.user.id);
 
-    return {
-      id: data.user.id,
-      correo: data.user.email,
-      nombre: data.user.user_metadata?.nombre ?? null,
-      rol,
-    };
+    return crearUsuarioAutenticado(data.user, perfil, rol);
   },
 
   async crearAdmin({ nombre, correo, contrasena }) {
@@ -119,6 +132,8 @@ export const authService = {
       id: data.user.id,
       correo: data.user.email,
       nombre,
+      nombreUsuario: null,
+      foto: null,
       rol: 'admin',
     };
   },

@@ -2,12 +2,13 @@ import { db } from '../config/database.js';
 
 export const UsuarioModel = {
   async buscarPorId(id) {
-    const { data: profile } = await db
+    const { data: profile, error } = await db
       .from('profiles')
       .select('id, nombre, usuario, estado_cuenta, fecha_creacion')
       .eq('id', id)
-      .single();
+      .maybeSingle();
 
+    if (error) throw error;
     if (!profile) return null;
 
     const { data: roles } = await db
@@ -19,11 +20,13 @@ export const UsuarioModel = {
   },
 
   async buscarPorUsuario(nombreUsuario) {
-    const { data } = await db
+    const { data, error } = await db
       .from('profiles')
       .select('id, usuario')
       .eq('usuario', nombreUsuario)
       .maybeSingle();
+
+    if (error) throw error;
     return data;
   },
 
@@ -58,9 +61,10 @@ export const UsuarioModel = {
       .update(campos)
       .eq('id', id)
       .select('id, nombre, usuario')
-      .single();
+      .maybeSingle();
 
     if (error) throw error;
+    if (!data) throw Object.assign(new Error('Perfil no encontrado.'), { status: 404 });
     return data;
   },
 
