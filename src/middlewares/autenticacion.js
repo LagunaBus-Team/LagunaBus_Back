@@ -13,7 +13,8 @@ export async function requerirAutenticacion(req, res, next) {
   try {
     req.usuario = await authService.verificarToken(token);
     next();
-  } catch {
-    return noAutorizado(res, 'Token inválido o expirado.');
+  } catch (err) {
+    if (err.status === 401) return noAutorizado(res, 'Token inválido o expirado.');
+    return next(err);
   }
 }
