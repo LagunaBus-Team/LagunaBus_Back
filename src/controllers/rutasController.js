@@ -31,6 +31,18 @@ export const rutasController = {
     }
   },
 
+  async registrarDesvio(req, res, next) {
+    try {
+      creado(res, await rutasService.registrarDesvio(
+        req.params.id,
+        req.body,
+        req.usuario?.id
+      ));
+    } catch (error) {
+      next(error);
+    }
+  },
+
   async actualizar(req, res, next) {
     try {
       ok(res, await rutasService.actualizar(req.params.id, req.body, req.usuario?.id));

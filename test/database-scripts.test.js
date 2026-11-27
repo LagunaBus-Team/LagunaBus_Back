@@ -4,6 +4,7 @@ import { test } from 'node:test';
 
 const schemaUrl = new URL('../supabase/scripts/01-schema.sql', import.meta.url);
 const demoDataUrl = new URL('../supabase/scripts/02-demo-data.sql', import.meta.url);
+const schemaDiagnosticUrl = new URL('../supabase/diagnostics/inspect-current-schema.sql', import.meta.url);
 const expectedTables = [
   'admin_alerts',
   'incident_reports',
@@ -31,6 +32,13 @@ test('schema script creates the ten documented tables with RLS enabled', async (
 
   assert.match(schema, /GRANT EXECUTE ON FUNCTION public\.handle_new_auth_user\(\) TO supabase_auth_admin;/);
   assert.doesNotMatch(schema, /CREATE POLICY/i);
+  assert.match(schema, /fecha_inicio TIMESTAMPTZ NOT NULL/);
+  assert.match(schema, /fecha_fin TIMESTAMPTZ NOT NULL/);
+  assert.match(schema, /CHECK \(fecha_inicio < fecha_fin\)/);
+
+  const schemaDiagnostic = await readFile(schemaDiagnosticUrl, 'utf8');
+  assert.match(schemaDiagnostic, /\('route_changes', 'fecha_inicio', 'timestamp with time zone'\)/);
+  assert.match(schemaDiagnostic, /\('route_changes', 'fecha_fin', 'timestamp with time zone'\)/);
 });
 
 test('demo data is repeatable and explicitly not official data', async () => {

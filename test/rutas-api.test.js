@@ -65,6 +65,13 @@ test('las mutaciones de rutas requieren autenticación', async () => {
   });
   assert.equal(crear.status, 401);
 
+  const desvio = await fetch(`${baseUrl}/api/v1/rutas/8e2c99e4-1cb7-481e-b387-a8b8da60e2c4/desvios`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({}),
+  });
+  assert.equal(desvio.status, 401);
+
   const actualizar = await fetch(`${baseUrl}/api/v1/rutas/8e2c99e4-1cb7-481e-b387-a8b8da60e2c4`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
@@ -92,6 +99,21 @@ test('el acceso temporal de desarrollo omite autenticación, pero no validación
       body: JSON.stringify({}),
     });
     assert.equal(responseDesarrollo.status, 400);
+
+    const responseDesvio = await fetch(`${baseUrl}/api/v1/rutas/8e2c99e4-1cb7-481e-b387-a8b8da60e2c4/desvios`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        motivo: 'Obras',
+        geometria_nueva: { type: 'LineString', coordinates: [[-103.45, 25.55], [-103.44, 25.56]] },
+        fecha_inicio: '2026-11-26T14:00:00Z',
+        fecha_fin: '2026-11-26T12:00:00Z',
+      }),
+    });
+    assert.equal(responseDesvio.status, 400);
+    assert.deepEqual((await responseDesvio.json()).errores.fecha_fin, [
+      'La fecha de fin debe ser posterior a la fecha de inicio.',
+    ]);
 
     process.env.NODE_ENV = 'production';
     const responseProduccion = await fetch(`${baseUrl}/api/v1/rutas`, {

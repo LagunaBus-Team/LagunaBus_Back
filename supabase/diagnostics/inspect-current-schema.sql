@@ -64,7 +64,9 @@ expected_columns(table_name, column_name, expected_type) AS (
     ('admin_alerts', 'estado', 'USER-DEFINED'),
     ('admin_alerts', 'admin_revisor_id', 'uuid'),
     ('route_changes', 'id', 'uuid'),
-    ('route_changes', 'ruta_id', 'uuid')
+    ('route_changes', 'ruta_id', 'uuid'),
+    ('route_changes', 'fecha_inicio', 'timestamp with time zone'),
+    ('route_changes', 'fecha_fin', 'timestamp with time zone')
 ),
 actual_foreign_keys AS (
   SELECT

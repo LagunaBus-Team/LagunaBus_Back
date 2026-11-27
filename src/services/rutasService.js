@@ -21,6 +21,20 @@ const columnasRuta = [
   'fecha_creacion',
 ].join(', ');
 
+const columnasAvisoDesvio = 'id, ruta_id, motivo, fecha_inicio, fecha_fin, geometria_nueva';
+const columnasDesvio = [
+  'id',
+  'ruta_id',
+  'geometria_anterior',
+  'geometria_nueva',
+  'motivo',
+  'route_admin_profile_id',
+  'fecha_cambio',
+  'fecha_inicio',
+  'fecha_fin',
+  'fecha_restauracion',
+].join(', ');
+
 function errorHttp(mensaje, status) {
   return Object.assign(new Error(mensaje), { status });
 }
@@ -35,7 +49,38 @@ function manejarErrorBaseDatos(error) {
   throw error;
 }
 
-export function crearRutasService(clienteDb = db) {
+export function crearRutasService(clienteDb = db, { ahora = () => new Date() } = {}) {
+  async function buscarDesviosActivos(rutas, fechaReferencia) {
+    if (rutas.length === 0) return new Map();
+
+    const referenciaIso = fechaReferencia.toISOString();
+    const { data: desvios, error } = await clienteDb
+      .from('route_changes')
+      .select(columnasAvisoDesvio)
+      .in('ruta_id', rutas.map((ruta) => ruta.id))
+      .lte('fecha_inicio', referenciaIso)
+      .gt('fecha_fin', referenciaIso)
+      .is('fecha_restauracion', null);
+
+    if (error) throw error;
+
+    const desviosPorRuta = new Map();
+    for (const desvio of desvios ?? []) {
+      const actual = desviosPorRuta.get(desvio.ruta_id);
+      if (!actual || new Date(desvio.fecha_inicio) > new Date(actual.fecha_inicio)) {
+        desviosPorRuta.set(desvio.ruta_id, {
+          id: desvio.id,
+          motivo: desvio.motivo,
+          geometria_nueva: desvio.geometria_nueva,
+          fecha_inicio: desvio.fecha_inicio,
+          fecha_fin: desvio.fecha_fin,
+        });
+      }
+    }
+
+    return desviosPorRuta;
+  }
+
   async function verificarRouteAdmin(profileId) {
     if (rutasSinProteccionEnDesarrollo()) return;
 
@@ -81,7 +126,12 @@ export function crearRutasService(clienteDb = db) {
       const { data, error } = await consulta.order('nombre', { ascending: true });
 
       if (error) throw error;
-      return data;
+      const rutas = data ?? [];
+      const desvios = await buscarDesviosActivos(rutas, ahora());
+      return rutas.map((ruta) => ({
+        ...ruta,
+        desvio_temporal: desvios.get(ruta.id) ?? null,
+      }));
     },
 
     async buscarPorId(id) {
@@ -92,7 +142,13 @@ export function crearRutasService(clienteDb = db) {
         .maybeSingle();
 
       if (error) throw error;
-      return data;
+      if (!data) return null;
+
+      const desvios = await buscarDesviosActivos([data], ahora());
+      return {
+        ...data,
+        desvio_temporal: desvios.get(data.id) ?? null,
+      };
     },
 
     async crear(datos, profileId) {
@@ -105,6 +161,67 @@ export function crearRutasService(clienteDb = db) {
         .single();
 
       if (error) manejarErrorBaseDatos(error);
+      return data;
+    },
+
+    async registrarDesvio(id, datos, profileId) {
+      await verificarPropiedad(id, profileId);
+
+      const { data: ruta, error: errorRuta } = await clienteDb
+        .from('routes')
+        .select('geometria_actual, geometria_original, route_admin_profile_id')
+        .eq('id', id)
+        .maybeSingle();
+
+      if (errorRuta) throw errorRuta;
+      if (!ruta) throw errorHttp('Ruta no encontrada.', 404);
+
+      const geometriaAnterior = ruta.geometria_actual ?? ruta.geometria_original;
+      if (!geometriaAnterior) {
+        throw errorHttp('La ruta necesita una geometría base antes de registrar un desvío.', 409);
+      }
+      const routeAdminProfileId = profileId ?? ruta.route_admin_profile_id;
+      if (!routeAdminProfileId) {
+        throw errorHttp('La ruta necesita un route_admin asignado para registrar un desvío.', 409);
+      }
+
+      const { data: conflictos, error: errorConflictos } = await clienteDb
+        .from('route_changes')
+        .select('id')
+        .eq('ruta_id', id)
+        .is('fecha_restauracion', null)
+        .lt('fecha_inicio', datos.fecha_fin)
+        .gt('fecha_fin', datos.fecha_inicio);
+
+      if (errorConflictos) throw errorConflictos;
+      if ((conflictos ?? []).length > 0) {
+        throw errorHttp('Ya existe un desvío programado para ese periodo.', 409);
+      }
+
+      const { data, error } = await clienteDb
+        .from('route_changes')
+        .insert({
+          ruta_id: id,
+          geometria_anterior: geometriaAnterior,
+          geometria_nueva: datos.geometria_nueva,
+          motivo: datos.motivo,
+          route_admin_profile_id: routeAdminProfileId,
+          fecha_inicio: datos.fecha_inicio,
+          fecha_fin: datos.fecha_fin,
+        })
+        .select(columnasDesvio)
+        .single();
+
+      if (error) {
+        if (error.code === '23505') {
+          throw errorHttp('Ya existe un desvío para ese periodo.', 409);
+        }
+        if (error.code === '23514' || error.code === '22P02') {
+          throw errorHttp('Los datos del desvío no son válidos.', 400);
+        }
+        throw error;
+      }
+
       return data;
     },
 
