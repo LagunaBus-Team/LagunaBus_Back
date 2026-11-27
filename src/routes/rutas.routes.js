@@ -6,6 +6,7 @@ import { requerirAutenticacion } from '../middlewares/autenticacion.js';
 import { validar } from '../middlewares/validacion.js';
 import {
   actualizarRutaSchema,
+  crearDesvioSchema,
   crearRutaSchema,
   listarRutasQuerySchema,
   rutaIdSchema,
@@ -34,6 +35,13 @@ function validarConsultaRutas(req, res, next) {
 router.get('/', validarConsultaRutas, rutasController.listar);
 router.get('/:id', validar(rutaIdSchema, 'params'), rutasController.buscarPorId);
 router.post('/', requerirAccesoRutas, validar(crearRutaSchema), rutasController.crear);
+router.post(
+  '/:id/desvios',
+  requerirAccesoRutas,
+  validar(rutaIdSchema, 'params'),
+  validar(crearDesvioSchema),
+  rutasController.registrarDesvio
+);
 router.patch(
   '/:id',
   requerirAccesoRutas,

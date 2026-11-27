@@ -53,3 +53,13 @@ export const actualizarRutaSchema = z.object(camposRuta)
   .refine((ruta) => Object.keys(ruta).length > 0, {
     message: 'Indica al menos un campo para actualizar.',
   });
+
+export const crearDesvioSchema = z.object({
+  motivo: z.string().trim().min(1).max(2000),
+  geometria_nueva: lineaSchema,
+  fecha_inicio: z.iso.datetime({ offset: true }),
+  fecha_fin: z.iso.datetime({ offset: true }),
+}).strict().refine(
+  (desvio) => new Date(desvio.fecha_inicio) < new Date(desvio.fecha_fin),
+  { message: 'La fecha de fin debe ser posterior a la fecha de inicio.', path: ['fecha_fin'] }
+);

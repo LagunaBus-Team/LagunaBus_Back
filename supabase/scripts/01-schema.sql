@@ -162,9 +162,12 @@ CREATE TABLE public.route_changes (
   motivo TEXT NOT NULL CHECK (length(btrim(motivo)) > 0),
   route_admin_profile_id UUID NOT NULL REFERENCES public.profiles (id),
   fecha_cambio TIMESTAMPTZ NOT NULL DEFAULT now(),
-  fecha_restauracion TIMESTAMPTZ
+  fecha_inicio TIMESTAMPTZ NOT NULL,
+  fecha_fin TIMESTAMPTZ NOT NULL,
+  fecha_restauracion TIMESTAMPTZ,
+  CHECK (fecha_inicio < fecha_fin)
 );
-
+  
 CREATE INDEX routes_route_admin_profile_id_idx
   ON public.routes (route_admin_profile_id);
 CREATE INDEX incident_reports_ruta_tipo_fecha_idx

@@ -24,9 +24,11 @@ El backend usa Supabase Auth para validar tokens y la tabla `routes` para el CRU
 
 ## API de rutas
 
-Back implementa lectura pública en `GET /api/v1/rutas` y `GET /api/v1/rutas/:id`. Crear (`POST`), actualizar (`PATCH`) y dar de baja (`DELETE`) requiere un token válido de Supabase Auth y el rol `route_admin`. Quien crea la ruta queda como su administrador asignado; solo ese perfil puede modificarla o darla de baja. DELETE conserva la fila y sus referencias, marcando `activo = false`. La lista incluye rutas activas e inactivas para que el estado se pueda consultar.
+Back implementa lectura pública en `GET /api/v1/rutas` y `GET /api/v1/rutas/:id`. Crear (`POST`), actualizar (`PATCH`), dar de baja (`DELETE`) y registrar desvíos (`POST /api/v1/rutas/:id/desvios`) requiere un token válido de Supabase Auth y el rol `route_admin` asignado a esa ruta. Quien crea la ruta queda como su administrador asignado; solo ese perfil puede modificarla o darla de baja. DELETE conserva la fila y sus referencias, marcando `activo = false`. La lista incluye rutas activas e inactivas para que el estado se pueda consultar.
 
 La API consulta `profile_roles` para comprobar el rol vigente y `routes.route_admin_profile_id` para comprobar la propiedad. No hay un endpoint para asignar el rol `route_admin`; su provisión no forma parte de este módulo. Como el cliente administrativo del backend usa la clave de servicio, no expongas `SUPABASE_SERVICE_ROLE_KEY` al frontend ni compartas esa credencial. RLS sin políticas bloquea el acceso directo desde `anon` y `authenticated`, mientras la autorización del endpoint se aplica en Back.
+
+`route_changes` conserva la geometría anterior y la alterna junto con motivo y fechas. Las lecturas públicas añaden `desvio_temporal` cuando la fecha actual está en `[fecha_inicio, fecha_fin)`; el fin excluido evita avisos al llegar exactamente al límite. Los periodos traslapados de una misma ruta se rechazan. El script `01-schema.sql` incluye `fecha_inicio`, `fecha_fin` y su restricción; actualizar este borrador no aplica una migración a una base existente.
 
 En desarrollo local, las mutaciones pueden probarse temporalmente sin token/rol con `NODE_ENV=development` y `RUTAS_SIN_PROTECCION=true`; esa opción omite autenticación, rol y propiedad únicamente en el módulo de rutas. La validación de entradas permanece activa para respetar las restricciones del esquema. No habilites esta opción con datos reales.
 

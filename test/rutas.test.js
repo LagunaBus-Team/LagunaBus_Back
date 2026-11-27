@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   actualizarRutaSchema,
+  crearDesvioSchema,
   crearRutaSchema,
 } from '../src/validations/rutasValidation.js';
 import { crearRutasService } from '../src/services/rutasService.js';
@@ -10,7 +11,7 @@ const routeAdminId = 'c8fdb880-1697-4c65-99ef-38250f20f14a';
 const otherAdminId = 'ea355dc4-b4b2-4574-b970-925ed20c5410';
 const routeId = '8e2c99e4-1cb7-481e-b387-a8b8da60e2c4';
 
-function crearClienteDb({ rutas = [], roles = [routeAdminId] } = {}) {
+function crearClienteDb({ rutas = [], routeChanges = [], roles = [routeAdminId] } = {}) {
   let siguienteId = 1;
 
   class Consulta {
@@ -19,6 +20,7 @@ function crearClienteDb({ rutas = [], roles = [routeAdminId] } = {}) {
       this.operacion = 'select';
       this.filtros = [];
       this.columnas = null;
+      this.limite = null;
     }
 
     select(columnas) {
@@ -27,7 +29,37 @@ function crearClienteDb({ rutas = [], roles = [routeAdminId] } = {}) {
     }
 
     eq(campo, valor) {
-      this.filtros.push([campo, valor]);
+      this.filtros.push(['eq', campo, valor]);
+      return this;
+    }
+
+    is(campo, valor) {
+      this.filtros.push(['is', campo, valor]);
+      return this;
+    }
+
+    in(campo, valores) {
+      this.filtros.push(['in', campo, valores]);
+      return this;
+    }
+
+    lt(campo, valor) {
+      this.filtros.push(['lt', campo, valor]);
+      return this;
+    }
+
+    lte(campo, valor) {
+      this.filtros.push(['lte', campo, valor]);
+      return this;
+    }
+
+    gt(campo, valor) {
+      this.filtros.push(['gt', campo, valor]);
+      return this;
+    }
+
+    limit(cantidad) {
+      this.limite = cantidad;
       return this;
     }
 
@@ -62,7 +94,7 @@ function crearClienteDb({ rutas = [], roles = [routeAdminId] } = {}) {
     }
 
     proyectar(ruta) {
-      if (!this.columnas) return { ...ruta };
+      if (!this.columnas || this.columnas === '*') return { ...ruta };
       return Object.fromEntries(
         this.columnas.split(',').map((columna) => {
           const nombre = columna.trim();
@@ -73,34 +105,43 @@ function crearClienteDb({ rutas = [], roles = [routeAdminId] } = {}) {
 
     ejecutar(exigirUno) {
       if (this.tabla === 'profile_roles') {
-        const profileId = this.filtros.find(([campo]) => campo === 'profile_id')?.[1];
-        const role = this.filtros.find(([campo]) => campo === 'role')?.[1];
+        const profileId = this.filtros.find(([, campo]) => campo === 'profile_id')?.[2];
+        const role = this.filtros.find(([, campo]) => campo === 'role')?.[2];
         const data = roles.includes(profileId) && role === 'route_admin'
           ? this.proyectar({ profile_id: profileId, role })
           : null;
         return Promise.resolve({ data, error: null });
       }
 
-      const encontrados = rutas.filter((ruta) =>
-        this.filtros.every(([campo, valor]) =>
-          campo === 'route_admin_profile_id' ? ruta[campo] === valor : ruta[campo] === valor
-        )
-      );
+      const registros = this.tabla === 'route_changes' ? routeChanges : rutas;
+      const encontrados = registros.filter((registro) => this.filtros.every(([operador, campo, valor]) => {
+        if (operador === 'eq' || operador === 'is') return registro[campo] === valor;
+        if (operador === 'in') return valor.includes(registro[campo]);
+        if (operador === 'lt') return new Date(registro[campo]) < new Date(valor);
+        if (operador === 'lte') return new Date(registro[campo]) <= new Date(valor);
+        if (operador === 'gt') return new Date(registro[campo]) > new Date(valor);
+        return false;
+      }));
 
       if (this.operacion === 'insert') {
-        if (this.datos.numero && rutas.some((ruta) => ruta.numero === this.datos.numero)) {
+        if (this.tabla === 'routes' && this.datos.numero && rutas.some((ruta) => ruta.numero === this.datos.numero)) {
           return Promise.resolve({ data: null, error: { code: '23505' } });
         }
-        const ruta = { id: `00000000-0000-4000-8000-${String(siguienteId++).padStart(12, '0')}`, ...this.datos };
-        rutas.push(ruta);
-        return Promise.resolve({ data: this.proyectar(ruta), error: null });
+        const registro = {
+          id: `00000000-0000-4000-8000-${String(siguienteId++).padStart(12, '0')}`,
+          fecha_cambio: '2026-11-26T12:00:00.000Z',
+          fecha_restauracion: null,
+          ...this.datos,
+        };
+        registros.push(registro);
+        return Promise.resolve({ data: this.proyectar(registro), error: null });
       }
 
       if (this.operacion === 'update') {
-        const ruta = encontrados[0];
-        if (!ruta) return Promise.resolve({ data: null, error: null });
-        Object.assign(ruta, this.datos);
-        return Promise.resolve({ data: this.proyectar(ruta), error: null });
+        const registro = encontrados[0];
+        if (!registro) return Promise.resolve({ data: null, error: null });
+        Object.assign(registro, this.datos);
+        return Promise.resolve({ data: this.proyectar(registro), error: null });
       }
 
       if (exigirUno && !encontrados[0]) {
@@ -108,7 +149,9 @@ function crearClienteDb({ rutas = [], roles = [routeAdminId] } = {}) {
       }
 
       return Promise.resolve({
-        data: this.multiple ? encontrados.map((ruta) => this.proyectar(ruta)) : encontrados[0] ? this.proyectar(encontrados[0]) : null,
+        data: this.multiple
+          ? encontrados.slice(0, this.limite ?? encontrados.length).map((registro) => this.proyectar(registro))
+          : encontrados[0] ? this.proyectar(encontrados[0]) : null,
         error: null,
       });
     }
@@ -164,6 +207,25 @@ test('actualizar ruta requiere al menos un campo y no acepta campos de asignaci�
   assert.equal(actualizarRutaSchema.safeParse({ geometria_actual: { type: 'Point', coordinates: [0, 0] } }).success, false);
 });
 
+test('desvío requiere geometría LineString y fechas válidas en orden', () => {
+  const datos = {
+    motivo: 'Obras en la avenida',
+    geometria_nueva: { type: 'LineString', coordinates: [[-103.45, 25.55], [-103.44, 25.56]] },
+    fecha_inicio: '2026-11-26T12:00:00Z',
+    fecha_fin: '2026-11-26T14:00:00Z',
+  };
+
+  assert.equal(crearDesvioSchema.safeParse(datos).success, true);
+  assert.equal(crearDesvioSchema.safeParse({
+    ...datos,
+    fecha_fin: '2026-11-26T11:00:00Z',
+  }).success, false);
+  assert.equal(crearDesvioSchema.safeParse({
+    ...datos,
+    geometria_nueva: { type: 'Point', coordinates: [-103.45, 25.55] },
+  }).success, false);
+});
+
 test('lectura de rutas es pública en el servicio e incluye la ruta por identificador', async () => {
   const clienteDb = crearClienteDb({
     rutas: [
@@ -199,9 +261,93 @@ test('lectura de rutas es pública en el servicio e incluye la ruta por identifi
     'geometria_original',
     'geometria_actual',
     'fecha_creacion',
+    'desvio_temporal',
   ]);
   assert.equal((await service.buscarPorId(routeId)).nombre, 'Ruta Centro');
   assert.equal(await service.buscarPorId(otherAdminId), null);
+});
+
+test('lectura pública incluye el desvío vigente y omite los periodos futuros o vencidos', async () => {
+  const ahora = new Date('2026-11-26T12:00:00.000Z');
+  const route2Id = 'f06ebcec-3722-44e1-9af7-30e2a9925bb8';
+  const clienteDb = crearClienteDb({
+    rutas: [rutaFixture(), rutaFixture({ id: route2Id, nombre: 'Ruta Norte' })],
+    routeChanges: [
+      {
+        id: '00000000-0000-4000-8000-000000000101',
+        ruta_id: routeId,
+        motivo: 'Obras',
+        fecha_inicio: '2026-11-26T11:00:00.000Z',
+        fecha_fin: '2026-11-26T13:00:00.000Z',
+        geometria_nueva: { type: 'LineString', coordinates: [[-103.45, 25.55], [-103.44, 25.56]] },
+        fecha_restauracion: null,
+      },
+      {
+        id: '00000000-0000-4000-8000-000000000102',
+        ruta_id: route2Id,
+        motivo: 'Trabajo futuro',
+        fecha_inicio: '2026-11-26T13:00:00.000Z',
+        fecha_fin: '2026-11-26T14:00:00.000Z',
+        geometria_nueva: null,
+        fecha_restauracion: null,
+      },
+      {
+        id: '00000000-0000-4000-8000-000000000103',
+        ruta_id: routeId,
+        motivo: 'Desvío vencido',
+        fecha_inicio: '2026-11-26T10:00:00.000Z',
+        fecha_fin: '2026-11-26T12:00:00.000Z',
+        geometria_nueva: null,
+        fecha_restauracion: null,
+      },
+    ],
+  });
+  const service = crearRutasService(clienteDb, { ahora: () => ahora });
+
+  const rutas = await service.listar();
+  assert.equal(rutas.find((ruta) => ruta.id === routeId).desvio_temporal.motivo, 'Obras');
+  assert.equal(rutas.find((ruta) => ruta.id === route2Id).desvio_temporal, null);
+  assert.equal((await service.buscarPorId(routeId)).desvio_temporal.id, '00000000-0000-4000-8000-000000000101');
+});
+
+test('registrar desvío preserva geometría base y exige propiedad y periodos no solapados', async () => {
+  const geometriaBase = { type: 'LineString', coordinates: [[-103.45, 25.55], [-103.44, 25.56]] };
+  const geometriaAlterna = { type: 'LineString', coordinates: [[-103.46, 25.54], [-103.43, 25.57]] };
+  const fechas = {
+    fecha_inicio: '2026-11-26T12:00:00.000Z',
+    fecha_fin: '2026-11-26T14:00:00.000Z',
+  };
+  const clienteDb = crearClienteDb({
+    rutas: [rutaFixture({ geometria_original: geometriaBase })],
+  });
+  const service = crearRutasService(clienteDb);
+
+  await assert.rejects(
+    service.registrarDesvio(routeId, { ...fechas, motivo: 'Obras', geometria_nueva: geometriaAlterna }, otherAdminId),
+    { status: 403 }
+  );
+
+  const desvio = await service.registrarDesvio(
+    routeId,
+    { ...fechas, motivo: 'Obras', geometria_nueva: geometriaAlterna },
+    routeAdminId
+  );
+  assert.deepEqual(desvio.geometria_anterior, geometriaBase);
+  assert.deepEqual(desvio.geometria_nueva, geometriaAlterna);
+
+  await assert.rejects(
+    service.registrarDesvio(
+      routeId,
+      {
+        fecha_inicio: '2026-11-26T13:00:00.000Z',
+        fecha_fin: '2026-11-26T15:00:00.000Z',
+        motivo: 'Otro desvío',
+        geometria_nueva: geometriaAlterna,
+      },
+      routeAdminId
+    ),
+    { status: 409 }
+  );
 });
 
 test('crear asigna la ruta al route_admin autenticado y no permite crear a otros roles', async () => {
