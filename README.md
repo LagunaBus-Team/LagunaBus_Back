@@ -22,7 +22,7 @@ npm run dev
 
 - `GET /api/v1/rutas` y `GET /api/v1/rutas/:id`: lectura pública. La colección acepta `?activo=true` o `?activo=false`; sin filtro devuelve todas las rutas.
 - `POST /api/v1/rutas`: crea una ruta para el `route_admin` autenticado y asigna ese perfil como administrador de la ruta.
-- `POST /api/v1/rutas/:id/desvios`: registra un desvío de una ruta para su `route_admin` asignado, con geometría alterna, motivo y fechas de inicio/fin.
+- `POST /api/v1/rutas/:id/desvios`: registra un desvío de una ruta para su `route_admin` asignado, con geometría alterna, motivo y fechas de inicio/fin. Si la ruta aún no tiene administrador, el `route_admin` autenticado puede reclamarla de forma condicional al registrar su primer desvío; no puede modificarla si ya pertenece a otro administrador.
 - `PATCH /api/v1/rutas/:id`: actualiza una ruta solo si el usuario autenticado conserva el rol `route_admin` y es su administrador asignado.
 - `DELETE /api/v1/rutas/:id`: realiza baja lógica (`activo: false`) con la misma autorización; no elimina filas ni relaciones.
 

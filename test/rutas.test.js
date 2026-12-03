@@ -11,7 +11,7 @@ const routeAdminId = 'c8fdb880-1697-4c65-99ef-38250f20f14a';
 const otherAdminId = 'ea355dc4-b4b2-4574-b970-925ed20c5410';
 const routeId = '8e2c99e4-1cb7-481e-b387-a8b8da60e2c4';
 
-function crearClienteDb({ rutas = [], routeChanges = [], roles = [routeAdminId] } = {}) {
+function crearClienteDb({ rutas = [], routeChanges = [], roles = [routeAdminId], antesDeActualizar } = {}) {
   let siguienteId = 1;
 
   class Consulta {
@@ -114,6 +114,9 @@ function crearClienteDb({ rutas = [], routeChanges = [], roles = [routeAdminId] 
       }
 
       const registros = this.tabla === 'route_changes' ? routeChanges : rutas;
+      if (this.operacion === 'update') {
+        antesDeActualizar?.(this.tabla, this.filtros, this.datos);
+      }
       const encontrados = registros.filter((registro) => this.filtros.every(([operador, campo, valor]) => {
         if (operador === 'eq' || operador === 'is') return registro[campo] === valor;
         if (operador === 'in') return valor.includes(registro[campo]);
@@ -307,7 +310,12 @@ test('lectura pública incluye el desvío vigente y omite los periodos futuros o
   const rutas = await service.listar();
   assert.equal(rutas.find((ruta) => ruta.id === routeId).desvio_temporal.motivo, 'Obras');
   assert.equal(rutas.find((ruta) => ruta.id === route2Id).desvio_temporal, null);
-  assert.equal((await service.buscarPorId(routeId)).desvio_temporal.id, '00000000-0000-4000-8000-000000000101');
+  const detalle = await service.buscarPorId(routeId);
+  assert.equal(detalle.desvio_temporal.id, '00000000-0000-4000-8000-000000000101');
+  assert.deepEqual(detalle.desvio_temporal.geometria_nueva, {
+    type: 'LineString',
+    coordinates: [[-103.45, 25.55], [-103.44, 25.56]],
+  });
 });
 
 test('registrar desvío preserva geometría base y exige propiedad y periodos no solapados', async () => {
@@ -319,6 +327,7 @@ test('registrar desvío preserva geometría base y exige propiedad y periodos no
   };
   const clienteDb = crearClienteDb({
     rutas: [rutaFixture({ geometria_original: geometriaBase })],
+    roles: [routeAdminId, otherAdminId],
   });
   const service = crearRutasService(clienteDb);
 
@@ -348,6 +357,91 @@ test('registrar desvío preserva geometría base y exige propiedad y periodos no
     ),
     { status: 409 }
   );
+});
+
+test('un route_admin puede reclamar una ruta sin asignar al registrar su primer desvío', async () => {
+  const geometriaBase = { type: 'LineString', coordinates: [[-103.45, 25.55], [-103.44, 25.56]] };
+  const geometriaAlterna = { type: 'LineString', coordinates: [[-103.46, 25.54], [-103.43, 25.57]] };
+  const datos = {
+    motivo: 'Obras en la avenida',
+    geometria_nueva: geometriaAlterna,
+    fecha_inicio: '2026-11-26T12:00:00.000Z',
+    fecha_fin: '2026-11-26T14:00:00.000Z',
+  };
+  const rutas = [rutaFixture({
+    route_admin_profile_id: null,
+    geometria_original: geometriaBase,
+  })];
+  const clienteDb = crearClienteDb({ rutas, roles: [routeAdminId, otherAdminId] });
+  const service = crearRutasService(clienteDb);
+
+  const desvio = await service.registrarDesvio(routeId, datos, routeAdminId);
+
+  assert.equal(rutas[0].route_admin_profile_id, routeAdminId);
+  assert.equal(desvio.route_admin_profile_id, routeAdminId);
+  assert.deepEqual(desvio.geometria_anterior, geometriaBase);
+  assert.deepEqual(desvio.geometria_nueva, geometriaAlterna);
+
+  await assert.rejects(
+    service.registrarDesvio(routeId, {
+      ...datos,
+      fecha_inicio: '2026-11-26T15:00:00.000Z',
+      fecha_fin: '2026-11-26T16:00:00.000Z',
+    }, otherAdminId),
+    { status: 403 }
+  );
+});
+
+test('reclamar una ruta sin asignar es condicional y no la roba si otro administrador la obtiene primero', async () => {
+  const geometriaBase = { type: 'LineString', coordinates: [[-103.45, 25.55], [-103.44, 25.56]] };
+  const geometriaAlterna = { type: 'LineString', coordinates: [[-103.46, 25.54], [-103.43, 25.57]] };
+  const rutas = [rutaFixture({
+    route_admin_profile_id: null,
+    geometria_original: geometriaBase,
+  })];
+  const routeChanges = [];
+  const clienteDb = crearClienteDb({
+    rutas,
+    routeChanges,
+    roles: [routeAdminId, otherAdminId],
+    antesDeActualizar(tabla) {
+      if (tabla === 'routes') rutas[0].route_admin_profile_id = otherAdminId;
+    },
+  });
+  const service = crearRutasService(clienteDb);
+
+  await assert.rejects(
+    service.registrarDesvio(routeId, {
+      motivo: 'Obras',
+      geometria_nueva: geometriaAlterna,
+      fecha_inicio: '2026-11-26T12:00:00.000Z',
+      fecha_fin: '2026-11-26T14:00:00.000Z',
+    }, routeAdminId),
+    { status: 409 }
+  );
+  assert.equal(rutas[0].route_admin_profile_id, otherAdminId);
+  assert.equal(routeChanges.length, 0);
+});
+
+test('un usuario sin rol route_admin no puede reclamar una ruta para registrar un desvío', async () => {
+  const rutas = [rutaFixture({
+    route_admin_profile_id: null,
+    geometria_original: { type: 'LineString', coordinates: [[-103.45, 25.55], [-103.44, 25.56]] },
+  })];
+  const routeChanges = [];
+  const service = crearRutasService(crearClienteDb({ rutas, routeChanges, roles: [] }));
+
+  await assert.rejects(
+    service.registrarDesvio(routeId, {
+      motivo: 'Obras',
+      geometria_nueva: { type: 'LineString', coordinates: [[-103.46, 25.54], [-103.43, 25.57]] },
+      fecha_inicio: '2026-11-26T12:00:00.000Z',
+      fecha_fin: '2026-11-26T14:00:00.000Z',
+    }, routeAdminId),
+    { status: 403 }
+  );
+  assert.equal(rutas[0].route_admin_profile_id, null);
+  assert.equal(routeChanges.length, 0);
 });
 
 test('crear asigna la ruta al route_admin autenticado y no permite crear a otros roles', async () => {
