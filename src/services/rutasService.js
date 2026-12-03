@@ -165,7 +165,8 @@ export function crearRutasService(clienteDb = db, { ahora = () => new Date() } =
     },
 
     async registrarDesvio(id, datos, profileId) {
-      await verificarPropiedad(id, profileId);
+      const sinProteccion = rutasSinProteccionEnDesarrollo();
+      if (!sinProteccion) await verificarRouteAdmin(profileId);
 
       const { data: ruta, error: errorRuta } = await clienteDb
         .from('routes')
@@ -180,7 +181,13 @@ export function crearRutasService(clienteDb = db, { ahora = () => new Date() } =
       if (!geometriaAnterior) {
         throw errorHttp('La ruta necesita una geometría base antes de registrar un desvío.', 409);
       }
-      const routeAdminProfileId = profileId ?? ruta.route_admin_profile_id;
+      if (!sinProteccion && ruta.route_admin_profile_id
+        && ruta.route_admin_profile_id !== profileId) {
+        throw errorHttp('Solo el administrador asignado puede modificar esta ruta.', 403);
+      }
+      const routeAdminProfileId = sinProteccion
+        ? profileId ?? ruta.route_admin_profile_id
+        : profileId;
       if (!routeAdminProfileId) {
         throw errorHttp('La ruta necesita un route_admin asignado para registrar un desvío.', 409);
       }
@@ -196,6 +203,21 @@ export function crearRutasService(clienteDb = db, { ahora = () => new Date() } =
       if (errorConflictos) throw errorConflictos;
       if ((conflictos ?? []).length > 0) {
         throw errorHttp('Ya existe un desvío programado para ese periodo.', 409);
+      }
+
+      if (!sinProteccion && !ruta.route_admin_profile_id) {
+        const { data: rutaAsignada, error: errorAsignacion } = await clienteDb
+          .from('routes')
+          .update({ route_admin_profile_id: profileId })
+          .eq('id', id)
+          .is('route_admin_profile_id', null)
+          .select('route_admin_profile_id')
+          .maybeSingle();
+
+        if (errorAsignacion) throw errorAsignacion;
+        if (!rutaAsignada) {
+          throw errorHttp('La ruta acaba de asignarse a otro administrador. Vuelve a intentarlo.', 409);
+        }
       }
 
       const { data, error } = await clienteDb
