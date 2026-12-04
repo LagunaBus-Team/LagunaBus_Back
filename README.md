@@ -18,6 +18,8 @@ npm run dev
 
 `npm run check:setup` comprueba Node.js 24, dependencias y archivos necesarios. El servidor escucha por defecto en `http://localhost:3000`; `GET http://localhost:3000/api/v1/health` solo comprueba que la API responde. `npm run dev` carga `.env`; el módulo de rutas requiere `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` para leer y escribir en Supabase. Si necesitas cambiar el puerto en PowerShell, define `$env:PORT = "3001"` antes de arrancarlo.
 
+Los avatares se suben desde `POST /api/v1/auth/perfil/foto` al bucket público `Fotos` de Supabase Storage. El backend usa `SUPABASE_SERVICE_ROLE_KEY`; nunca la configures en el Front. Multer mantiene los formatos JPG, PNG y WebP y el límite de 2 MB. Al cambiar una foto, se elimina la anterior del bucket después de actualizar los metadatos de Auth. Los avatares anteriores guardados en `/uploads/avatares/` no se migran automáticamente; cópialos a Storage y actualiza sus metadatos o solicita que se vuelvan a subir.
+
 ## Módulo SuperAdmin (CM-49)
 
 Todos los endpoints requieren un token Bearer de Supabase Auth y el rol exacto `application_admin`, comprobado contra `profile_roles` en cada solicitud:

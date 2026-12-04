@@ -1,5 +1,9 @@
+import { randomUUID } from 'node:crypto';
 import { supabase } from '../config/database.js';
 import { UsuarioModel } from '../models/Usuario.js';
+import { extensionesAvatar } from '../utils/avatares.js';
+
+const BUCKET_AVATARES = 'Fotos';
 
 function crearUsuarioAutenticado(authUser, perfil, rol) {
   return {
@@ -11,6 +15,25 @@ function crearUsuarioAutenticado(authUser, perfil, rol) {
     roles: perfil?.roles ?? [],
     rol,
   };
+}
+
+function esRutaAvatarPropia(ruta, id) {
+  if (typeof ruta !== 'string' || !ruta.startsWith(`${id}/`)) return false;
+  return /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}\.(jpg|png|webp)$/i
+    .test(ruta.slice(id.length + 1));
+}
+
+async function limpiarAvatarSubido(storage, ruta, errorOriginal) {
+  try {
+    const { error } = await storage.remove([ruta]);
+    if (error) throw error;
+  } catch (errorLimpieza) {
+    throw new AggregateError(
+      [errorOriginal, errorLimpieza],
+      'No se pudo actualizar el perfil ni limpiar el avatar recién subido.',
+    );
+  }
+  throw errorOriginal;
 }
 
 function requerirCuentaActiva(perfil) {
@@ -109,14 +132,52 @@ export const authService = {
     return { usuario, token: loginData?.session?.access_token ?? null };
   },
 
-  async actualizarFoto(id, foto) {
+  async actualizarFoto(id, archivo) {
+    const extension = extensionesAvatar[archivo?.mimetype];
+    if (!extension || !Buffer.isBuffer(archivo?.buffer)) {
+      throw new Error('El archivo de avatar no tiene un formato válido.');
+    }
+
     const { data: actual, error: errorConsulta } = await supabase.auth.admin.getUserById(id);
     if (errorConsulta || !actual?.user) throw errorConsulta ?? new Error('No se pudo consultar el usuario.');
 
-    const { error } = await supabase.auth.admin.updateUserById(id, {
-      user_metadata: { ...actual.user.user_metadata, foto },
+    const storage = supabase.storage.from(BUCKET_AVATARES);
+    const ruta = `${id}/${randomUUID()}${extension}`;
+    const { error: errorSubida } = await storage.upload(ruta, archivo.buffer, {
+      cacheControl: '3600',
+      contentType: archivo.mimetype,
+      upsert: false,
     });
-    if (error) throw error;
+    if (errorSubida) throw errorSubida;
+
+    let foto;
+    try {
+      foto = storage.getPublicUrl(ruta).data?.publicUrl;
+      if (typeof foto !== 'string' || !foto) {
+        throw new Error('Supabase no devolvió la URL pública del avatar.');
+      }
+
+      const { error: errorActualizacion } = await supabase.auth.admin.updateUserById(id, {
+        user_metadata: {
+          ...actual.user.user_metadata,
+          foto,
+          fotoStoragePath: ruta,
+        },
+      });
+      if (errorActualizacion) throw errorActualizacion;
+    } catch (errorOriginal) {
+      await limpiarAvatarSubido(storage, ruta, errorOriginal);
+    }
+
+    const rutaAnterior = actual.user.user_metadata?.fotoStoragePath;
+    if (esRutaAvatarPropia(rutaAnterior, id)) {
+      const { error: errorEliminacion } = await storage.remove([rutaAnterior]);
+      if (errorEliminacion) {
+        console.error('No se pudo eliminar el avatar anterior de Supabase Storage:', errorEliminacion.message);
+      }
+    }
+
+    return foto;
   },
 
   async verificarToken(token) {
