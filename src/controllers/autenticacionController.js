@@ -68,4 +68,64 @@ export const autenticacionController = {
       next(err);
     }
   },
+
+  // --- Password reset ---
+
+  async solicitarReset(req, res, next) {
+    try {
+      await authService.solicitarReset(req.body.correo);
+      ok(res, { mensaje: 'Si el correo está registrado recibirás un enlace de recuperación.' });
+    } catch (err) { next(err); }
+  },
+
+  async confirmarReset(req, res, next) {
+    try {
+      await authService.confirmarReset(req.body.nuevaContrasena, req.body.accessToken);
+      ok(res, { mensaje: 'Contraseña actualizada correctamente.' });
+    } catch (err) { next(err); }
+  },
+
+  // --- MFA / TOTP ---
+
+  async mfaIniciar(req, res, next) {
+    try {
+      const accessToken = req.headers.authorization.slice(7);
+      const resultado = await authService.mfaIniciarEnrolamiento(accessToken);
+      ok(res, resultado);
+    } catch (err) { next(err); }
+  },
+
+  async mfaVerificarEnrolamiento(req, res, next) {
+    try {
+      const accessToken = req.headers.authorization.slice(7);
+      const { factorId, codigo } = req.body;
+      const resultado = await authService.mfaVerificarEnrolamiento(accessToken, factorId, codigo);
+      ok(res, resultado);
+    } catch (err) { next(err); }
+  },
+
+  async mfaDesactivar(req, res, next) {
+    try {
+      const accessToken = req.headers.authorization.slice(7);
+      const { factorId } = req.body;
+      await authService.mfaDesactivar(accessToken, factorId);
+      ok(res, { mensaje: 'MFA desactivado correctamente.' });
+    } catch (err) { next(err); }
+  },
+
+  async mfaFactores(req, res, next) {
+    try {
+      const accessToken = req.headers.authorization.slice(7);
+      const factores = await authService.mfaObtenerFactores(accessToken);
+      ok(res, { factores });
+    } catch (err) { next(err); }
+  },
+
+  async mfaVerificarLogin(req, res, next) {
+    try {
+      const { factorId, codigo, accessToken } = req.body;
+      const resultado = await authService.mfaVerificarLogin(accessToken, factorId, codigo);
+      ok(res, resultado);
+    } catch (err) { next(err); }
+  },
 };

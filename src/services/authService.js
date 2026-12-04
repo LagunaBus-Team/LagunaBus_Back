@@ -1,5 +1,18 @@
+import { createClient } from '@supabase/supabase-js';
 import { supabase } from '../config/database.js';
 import { UsuarioModel } from '../models/Usuario.js';
+
+// Builds a Supabase client authenticated as the user (required for MFA and user-scoped calls)
+function clienteUsuario(accessToken) {
+  return createClient(
+    process.env.SUPABASE_URL ?? 'http://localhost',
+    process.env.SUPABASE_ANON_KEY ?? 'placeholder',
+    {
+      global: { headers: { Authorization: `Bearer ${accessToken}` } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    },
+  );
+}
 
 function crearUsuarioAutenticado(authUser, perfil, rol) {
   return {
@@ -42,6 +55,18 @@ export const authService = {
         throw Object.assign(new Error('Demasiados intentos. Espera unos segundos e intenta de nuevo.'), { status: 429 });
       }
       throw Object.assign(new Error('Correo o contraseña incorrectos.'), { status: 401 });
+    }
+
+    // Check for an active TOTP factor — if present, return a partial session for MFA verification
+    const factorActivo = data.user.factors?.find(
+      (f) => f.factor_type === 'totp' && f.status === 'verified',
+    );
+    if (factorActivo) {
+      return {
+        requiereMfa: true,
+        factorId: factorActivo.id,
+        accessToken: data.session.access_token,
+      };
     }
 
     const perfil = await UsuarioModel.buscarPorId(data.user.id);
@@ -131,6 +156,112 @@ export const authService = {
     const rol = await UsuarioModel.obtenerRolPrincipal(data.user.id);
 
     return crearUsuarioAutenticado(data.user, perfil, rol);
+  },
+
+  // --- Password reset ---
+
+  async solicitarReset(correo) {
+    const frontendUrl = process.env.FRONTEND_URL ?? 'http://localhost:5173';
+    const { error } = await supabase.auth.resetPasswordForEmail(correo, {
+      redirectTo: `${frontendUrl}/nueva-contrasena`,
+    });
+    // Don't expose whether the email exists — prevents enumeration
+    if (error && !error.message?.toLowerCase().includes('user not found')) {
+      throw Object.assign(new Error('No se pudo enviar el correo de recuperación.'), { status: 500 });
+    }
+  },
+
+  async confirmarReset(nuevaContrasena, accessToken) {
+    // Validate the token and get the user identity
+    const { data: userData, error: userError } = await supabase.auth.getUser(accessToken);
+    if (userError || !userData?.user) {
+      throw Object.assign(new Error('Token de recuperación inválido o expirado.'), { status: 401 });
+    }
+
+    const { error } = await supabase.auth.admin.updateUserById(userData.user.id, {
+      password: nuevaContrasena,
+    });
+    if (error) {
+      if (error.message?.includes('Password should be')) {
+        throw Object.assign(new Error('La contraseña no cumple los requisitos de seguridad.'), { status: 400 });
+      }
+      throw Object.assign(new Error('No se pudo actualizar la contraseña.'), { status: 500 });
+    }
+  },
+
+  // --- MFA / TOTP ---
+
+  async mfaIniciarEnrolamiento(accessToken) {
+    const cliente = clienteUsuario(accessToken);
+    const { data, error } = await cliente.auth.mfa.enroll({
+      factorType: 'totp',
+      friendlyName: 'LagunaBus',
+    });
+    if (error) throw Object.assign(new Error(error.message), { status: 400 });
+    return {
+      id: data.id,
+      totp: {
+        qr_code: data.totp.qr_code,
+        secret: data.totp.secret,
+        uri: data.totp.uri,
+      },
+    };
+  },
+
+  async mfaVerificarEnrolamiento(accessToken, factorId, codigo) {
+    const cliente = clienteUsuario(accessToken);
+    const { data: challengeData, error: challengeError } = await cliente.auth.mfa.challenge({ factorId });
+    if (challengeError) throw Object.assign(new Error(challengeError.message), { status: 400 });
+
+    const { data, error } = await cliente.auth.mfa.verify({
+      factorId,
+      challengeId: challengeData.id,
+      code: codigo,
+    });
+    if (error) throw Object.assign(new Error('Código inválido.'), { status: 400 });
+    return data;
+  },
+
+  async mfaDesactivar(accessToken, factorId) {
+    const cliente = clienteUsuario(accessToken);
+    const { error } = await cliente.auth.mfa.unenroll({ factorId });
+    if (error) throw Object.assign(new Error(error.message), { status: 400 });
+  },
+
+  async mfaObtenerFactores(accessToken) {
+    const cliente = clienteUsuario(accessToken);
+    const { data, error } = await cliente.auth.mfa.listFactors();
+    if (error) throw Object.assign(new Error(error.message), { status: 400 });
+    // listFactors returns { all, phone, totp, ... } — return the flat factor list
+    return data?.all ?? [];
+  },
+
+  async mfaVerificarLogin(accessToken, factorId, codigo) {
+    const cliente = clienteUsuario(accessToken);
+    const { data: challengeData, error: challengeError } = await cliente.auth.mfa.challenge({ factorId });
+    if (challengeError) throw Object.assign(new Error(challengeError.message), { status: 400 });
+
+    const { data, error } = await cliente.auth.mfa.verify({
+      factorId,
+      challengeId: challengeData.id,
+      code: codigo,
+    });
+    if (error) throw Object.assign(new Error('Código MFA inválido.'), { status: 401 });
+
+    // After MFA, get the full user and build the session
+    const { data: userData, error: userError } = await supabase.auth.getUser(accessToken);
+    if (userError || !userData?.user) {
+      throw Object.assign(new Error('No se pudo obtener el usuario tras verificar MFA.'), { status: 500 });
+    }
+
+    const perfil = await UsuarioModel.buscarPorId(userData.user.id);
+    requerirCuentaActiva(perfil);
+    const rol = await UsuarioModel.obtenerRolPrincipal(userData.user.id);
+    const usuario = crearUsuarioAutenticado(userData.user, perfil, rol);
+
+    // The verify call returns a new session; use its access_token if available
+    const token = data?.access_token ?? accessToken;
+    return { usuario, token };
   },
 
 };

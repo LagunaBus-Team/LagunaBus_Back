@@ -23,3 +23,27 @@ export const crearAdminSchema = z.object({
   correo: z.string().email().trim().toLowerCase(),
   contrasena: z.string().regex(passwordRegex),
 });
+
+export const solicitarResetSchema = z.object({
+  correo: z.string().email('Correo inválido.').trim().toLowerCase(),
+});
+
+export const confirmarResetSchema = z.object({
+  nuevaContrasena: z.string().min(8, 'La contraseña debe tener al menos 8 caracteres.'),
+  accessToken: z.string().min(1, 'El token de acceso es requerido.'),
+});
+
+export const mfaVerificarSchema = z.object({
+  factorId: z.string().min(1, 'El ID del factor es requerido.'),
+  codigo: z.string().length(6, 'El código debe tener 6 dígitos.'),
+});
+
+export const mfaDesactivarSchema = z.object({
+  factorId: z.string().min(1, 'El ID del factor es requerido.'),
+});
+
+export const mfaVerificarLoginSchema = z.object({
+  factorId: z.string().min(1, 'El ID del factor es requerido.'),
+  codigo: z.string().length(6, 'El código debe tener 6 dígitos.'),
+  accessToken: z.string().min(1, 'El token de acceso es requerido.'),
+});
