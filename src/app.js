@@ -7,6 +7,7 @@ import alertasRoutes from './routes/alertas.routes.js';
 import reportesRoutes from './routes/reportes.routes.js';
 import paradasRoutes from './routes/paradas.routes.js';
 import rutasRoutes from './routes/rutas.routes.js';
+import superAdminRoutes from './routes/superAdmin.routes.js';
 
 const app = express();
 
@@ -32,6 +33,7 @@ app.use('/api/v1/alertas', alertasRoutes);
 app.use('/api/v1/reportes', reportesRoutes);
 app.use('/api/v1/paradas', paradasRoutes);
 app.use('/api/v1/rutas', rutasRoutes);
+app.use('/api/v1/superadmin', superAdminRoutes);
 
 app.use(rutaNoEncontrada);
 app.use(manejarErrores);

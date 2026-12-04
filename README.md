@@ -18,6 +18,18 @@ npm run dev
 
 `npm run check:setup` comprueba Node.js 24, dependencias y archivos necesarios. El servidor escucha por defecto en `http://localhost:3000`; `GET http://localhost:3000/api/v1/health` solo comprueba que la API responde. `npm run dev` carga `.env`; el módulo de rutas requiere `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` para leer y escribir en Supabase. Si necesitas cambiar el puerto en PowerShell, define `$env:PORT = "3001"` antes de arrancarlo.
 
+## Módulo SuperAdmin (CM-49)
+
+Todos los endpoints requieren un token Bearer de Supabase Auth y el rol exacto `application_admin`, comprobado contra `profile_roles` en cada solicitud:
+
+- `GET /api/v1/superadmin/usuarios`: lista perfiles, correo, estado y roles.
+- `POST /api/v1/superadmin/usuarios`: crea una cuenta normal (`rol: "user"`) o un administrador de rutas (`rol: "route_admin"`). No permite crear SuperAdmins desde la API.
+- `PATCH /api/v1/superadmin/usuarios/:id`: modifica únicamente `nombre` y/o `usuario`.
+- `PATCH /api/v1/superadmin/usuarios/:id/estado`: activa o desactiva con `{ "estado_cuenta": "active" }` o `{ "estado_cuenta": "deactivated" }`. Desactivar bloquea login y solicitudes autenticadas; también archiva los reportes no archivados.
+- `DELETE /api/v1/superadmin/usuarios/:id`: elimina una cuenta y los reportes asociados según las FK. No permite eliminar o desactivar SuperAdmins ni borrarse a sí mismo; las referencias restrictivas de la base pueden impedir una eliminación.
+
+Los SuperAdmins se crean mediante el script local `npm run bootstrap:superadmin`. Configura `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` en `.env`; el comando pregunta cuántas cuentas crear (1 por defecto, máximo 20) y solicita nombre, correo y contraseña oculta para cada una. Puede ejecutarse aunque ya existan otros SuperAdmins; cada cuenta debe usar un correo distinto. Si falla el guardado del perfil/rol, elimina la cuenta Auth parcial. El script no se publica como endpoint y no ejecuta migraciones ni SQL.
+
 ## API de rutas
 
 - `GET /api/v1/rutas` y `GET /api/v1/rutas/:id`: lectura pública. La colección acepta `?activo=true` o `?activo=false`; sin filtro devuelve todas las rutas.
@@ -26,7 +38,7 @@ npm run dev
 - `PATCH /api/v1/rutas/:id`: actualiza una ruta solo si el usuario autenticado conserva el rol `route_admin` y es su administrador asignado.
 - `DELETE /api/v1/rutas/:id`: realiza baja lógica (`activo: false`) con la misma autorización; no elimina filas ni relaciones.
 
-Las mutaciones requieren `Authorization: Bearer <token>` de Supabase Auth. La asignación de `route_admin` se verifica en `profile_roles` en cada mutación; actualmente no hay un endpoint para otorgar ese rol. La tabla y el contrato están basados en el esquema candidato documentado en [`supabase/README.md`](supabase/README.md); este cambio no aplica el SQL ni valida conectividad con un proyecto Supabase.
+Las mutaciones requieren `Authorization: Bearer <token>` de Supabase Auth. La asignación de `route_admin` se verifica en `profile_roles` en cada mutación; el rol se puede asignar desde la API SuperAdmin protegida. La tabla y el contrato están basados en el esquema candidato documentado en [`supabase/README.md`](supabase/README.md); este cambio no aplica el SQL ni valida conectividad con un proyecto Supabase.
 
 Las lecturas de rutas incluyen `desvio_temporal`: el desvío vigente con `motivo`, `geometria_nueva`, `fecha_inicio` y `fecha_fin`, o `null` fuera de su periodo. El periodo se interpreta como `[fecha_inicio, fecha_fin)`. Registrar el desvío conserva la geometría base en `route_changes`; no reemplaza `routes.geometria_actual` ni calcula una ruta alterna automáticamente.
 

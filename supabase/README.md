@@ -26,7 +26,7 @@ El backend usa Supabase Auth para validar tokens y la tabla `routes` para el CRU
 
 Back implementa lectura pública en `GET /api/v1/rutas` y `GET /api/v1/rutas/:id`. Crear (`POST`), actualizar (`PATCH`), dar de baja (`DELETE`) y registrar desvíos (`POST /api/v1/rutas/:id/desvios`) requiere un token válido de Supabase Auth y el rol `route_admin` asignado a esa ruta. Quien crea la ruta queda como su administrador asignado; solo ese perfil puede modificarla o darla de baja. DELETE conserva la fila y sus referencias, marcando `activo = false`. La lista incluye rutas activas e inactivas para que el estado se pueda consultar.
 
-La API consulta `profile_roles` para comprobar el rol vigente y `routes.route_admin_profile_id` para comprobar la propiedad. No hay un endpoint para asignar el rol `route_admin`; su provisión no forma parte de este módulo. Como el cliente administrativo del backend usa la clave de servicio, no expongas `SUPABASE_SERVICE_ROLE_KEY` al frontend ni compartas esa credencial. RLS sin políticas bloquea el acceso directo desde `anon` y `authenticated`, mientras la autorización del endpoint se aplica en Back.
+La API consulta `profile_roles` para comprobar el rol vigente y `routes.route_admin_profile_id` para comprobar la propiedad. El rol `route_admin` se asigna desde la API SuperAdmin protegida descrita en el README de Back. Como el cliente administrativo del backend usa la clave de servicio, no expongas `SUPABASE_SERVICE_ROLE_KEY` al frontend ni compartas esa credencial. RLS sin políticas bloquea el acceso directo desde `anon` y `authenticated`, mientras la autorización del endpoint se aplica en Back.
 
 `route_changes` conserva la geometría anterior y la alterna junto con motivo y fechas. Las lecturas públicas añaden `desvio_temporal` cuando la fecha actual está en `[fecha_inicio, fecha_fin)`; el fin excluido evita avisos al llegar exactamente al límite. Los periodos traslapados de una misma ruta se rechazan. El script `01-schema.sql` incluye `fecha_inicio`, `fecha_fin` y su restricción; actualizar este borrador no aplica una migración a una base existente.
 
@@ -38,3 +38,7 @@ En desarrollo local, las mutaciones pueden probarse temporalmente sin token/rol 
 - No desactives RLS, no añadas políticas abiertas y no uses la clave `service_role` en el frontend.
 - `npm run check:setup` y `npm test` son comprobaciones locales; ninguna se conecta a Supabase. `GET /api/v1/health` comprueba solo que Express responde.
 - El script de esquema sigue siendo un borrador y no fue aplicado ni validado contra un proyecto remoto en esta tarea. No hay CLI de Supabase configurada ni verificación de ejecución remota.
+
+## Primer SuperAdmin
+
+Después de confirmar que el proyecto tiene creadas las tablas requeridas por el backend, configura `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` en el `.env` local y ejecuta `npm run bootstrap:superadmin` desde la raíz de Back. El comando pregunta cuántos SuperAdmins crear (1 por defecto, máximo 20) y luego pide nombre, correo distinto y contraseña oculta para cada cuenta. Se puede volver a ejecutar aunque ya haya SuperAdmins. No pegues la clave de servicio ni las contraseñas en el frontend, el repositorio o Jira. No modifica el esquema ni aplica migraciones.

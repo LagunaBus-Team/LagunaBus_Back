@@ -11,12 +11,13 @@ export const UsuarioModel = {
     if (error) throw error;
     if (!profile) return null;
 
-    const { data: roles } = await db
+    const { data: roles, error: errorRoles } = await db
       .from('profile_roles')
       .select('role')
       .eq('profile_id', id);
 
-    return { ...profile, roles: roles?.map(r => r.role) ?? [] };
+    if (errorRoles) throw errorRoles;
+    return { ...profile, roles: roles.map(r => r.role) };
   },
 
   async buscarPorUsuario(nombreUsuario) {
@@ -37,18 +38,28 @@ export const UsuarioModel = {
       .eq('profile_id', id);
 
     if (error) {
-      console.error('[obtenerRolPrincipal] error:', error.message);
-      return 'usuario';
+      throw error;
     }
 
     if (!data || data.length === 0) {
-      console.warn('[obtenerRolPrincipal] sin roles para id:', id);
       return 'usuario';
     }
 
     if (data.some(r => r.role === 'application_admin')) return 'admin';
     if (data.some(r => r.role === 'route_admin')) return 'admin';
     return 'usuario';
+  },
+
+  async tieneRol(id, rol) {
+    const { data, error } = await db
+      .from('profile_roles')
+      .select('profile_id')
+      .eq('profile_id', id)
+      .eq('role', rol)
+      .maybeSingle();
+
+    if (error) throw error;
+    return Boolean(data);
   },
 
   async actualizarPerfil(id, { nombre, usuario }) {
@@ -81,6 +92,19 @@ export const UsuarioModel = {
       .single();
 
     if (error) throw error;
+    return data;
+  },
+
+  async actualizarEstadoCuenta(id, estadoCuenta) {
+    const { data, error } = await db
+      .from('profiles')
+      .update({ estado_cuenta: estadoCuenta })
+      .eq('id', id)
+      .select('id, estado_cuenta')
+      .maybeSingle();
+
+    if (error) throw error;
+    if (!data) throw Object.assign(new Error('Usuario no encontrado.'), { status: 404 });
     return data;
   },
 

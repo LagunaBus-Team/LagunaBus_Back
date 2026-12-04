@@ -8,8 +8,26 @@ function crearUsuarioAutenticado(authUser, perfil, rol) {
     nombre: perfil?.nombre ?? authUser.user_metadata?.nombre ?? null,
     nombreUsuario: perfil?.usuario ?? authUser.user_metadata?.usuario ?? null,
     foto: authUser.user_metadata?.foto ?? null,
+    roles: perfil?.roles ?? [],
     rol,
   };
+}
+
+function requerirCuentaActiva(perfil) {
+  if (!perfil || perfil.estado_cuenta !== 'active') {
+    throw Object.assign(new Error('La cuenta está desactivada o no disponible.'), { status: 403 });
+  }
+}
+
+async function limpiarCuentaAuth(id, errorOriginal) {
+  const { error: errorLimpieza } = await supabase.auth.admin.deleteUser(id);
+  if (errorLimpieza) {
+    throw new AggregateError(
+      [errorOriginal, errorLimpieza],
+      'Falló el registro y no se pudo eliminar la cuenta parcial de Supabase Auth.',
+    );
+  }
+  throw errorOriginal;
 }
 
 export const authService = {
@@ -27,6 +45,7 @@ export const authService = {
     }
 
     const perfil = await UsuarioModel.buscarPorId(data.user.id);
+    requerirCuentaActiva(perfil);
     const rol = await UsuarioModel.obtenerRolPrincipal(data.user.id);
     const usuario = crearUsuarioAutenticado(data.user, perfil, rol);
 
@@ -65,13 +84,12 @@ export const authService = {
       .from('profiles')
       .upsert({ id: data.user.id, nombre, usuario: nombreUsuario ?? null });
 
-    if (profileError) {
-      console.error('Error creando perfil:', profileError.message);
-    }
+    if (profileError) await limpiarCuentaAuth(data.user.id, profileError);
 
-    await supabase
+    const { error: roleError } = await supabase
       .from('profile_roles')
       .upsert({ profile_id: data.user.id, role: 'user' });
+    if (roleError) await limpiarCuentaAuth(data.user.id, roleError);
 
     const { data: loginData } = await supabase.auth.signInWithPassword({
       email: correo,
@@ -84,6 +102,7 @@ export const authService = {
       nombre,
       nombreUsuario: nombreUsuario ?? null,
       foto: null,
+      roles: ['user'],
       rol: 'usuario',
     };
 
@@ -108,33 +127,10 @@ export const authService = {
     }
 
     const perfil = await UsuarioModel.buscarPorId(data.user.id);
+    requerirCuentaActiva(perfil);
     const rol = await UsuarioModel.obtenerRolPrincipal(data.user.id);
 
     return crearUsuarioAutenticado(data.user, perfil, rol);
   },
 
-  async crearAdmin({ nombre, correo, contrasena }) {
-    const { data, error } = await supabase.auth.admin.createUser({
-      email: correo,
-      password: contrasena,
-      user_metadata: { nombre },
-      email_confirm: true,
-    });
-
-    if (error) {
-      throw Object.assign(new Error(error.message), { status: 400 });
-    }
-
-    await UsuarioModel.actualizarNombre(data.user.id, nombre);
-    await UsuarioModel.asignarRol(data.user.id, 'application_admin');
-
-    return {
-      id: data.user.id,
-      correo: data.user.email,
-      nombre,
-      nombreUsuario: null,
-      foto: null,
-      rol: 'admin',
-    };
-  },
 };

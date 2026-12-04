@@ -138,6 +138,7 @@ test('login devuelve el nombre de usuario guardado en el perfil', async (t) => {
     id: perfilId,
     nombre: 'Raul Alvarez',
     usuario: 'raulalv',
+    estado_cuenta: 'active',
   }));
   t.mock.method(UsuarioModel, 'obtenerRolPrincipal', async () => 'usuario');
 
@@ -149,6 +150,7 @@ test('login devuelve el nombre de usuario guardado en el perfil', async (t) => {
     nombre: 'Raul Alvarez',
     nombreUsuario: 'raulalv',
     foto: '/uploads/avatares/anterior.png',
+    roles: [],
     rol: 'usuario',
   });
 });
@@ -159,6 +161,7 @@ test('verificarToken devuelve el nombre de usuario vigente del perfil', async (t
     id: perfilId,
     nombre: 'Raul Alvarez',
     usuario: 'raulalv',
+    estado_cuenta: 'active',
   }));
   t.mock.method(UsuarioModel, 'obtenerRolPrincipal', async () => 'usuario');
 
@@ -170,8 +173,38 @@ test('verificarToken devuelve el nombre de usuario vigente del perfil', async (t
     nombre: 'Raul Alvarez',
     nombreUsuario: 'raulalv',
     foto: '/uploads/avatares/anterior.png',
+    roles: [],
     rol: 'usuario',
   });
+});
+
+test('verificarToken expone los roles exactos para autorización por módulo', async (t) => {
+  t.mock.method(supabase.auth, 'getUser', async () => ({ data: { user: authUser }, error: null }));
+  t.mock.method(UsuarioModel, 'buscarPorId', async () => ({
+    id: perfilId,
+    nombre: 'Raul Alvarez',
+    usuario: 'raulalv',
+    estado_cuenta: 'active',
+    roles: ['user', 'application_admin'],
+  }));
+  t.mock.method(UsuarioModel, 'obtenerRolPrincipal', async () => 'admin');
+
+  const usuario = await authService.verificarToken('token-de-prueba');
+
+  assert.deepEqual(usuario.roles, ['user', 'application_admin']);
+  assert.equal(usuario.rol, 'admin');
+});
+
+test('verificarToken rechaza perfiles desactivados', async (t) => {
+  t.mock.method(supabase.auth, 'getUser', async () => ({ data: { user: authUser }, error: null }));
+  t.mock.method(UsuarioModel, 'buscarPorId', async () => ({
+    id: perfilId,
+    nombre: 'Raul Alvarez',
+    usuario: 'raulalv',
+    estado_cuenta: 'deactivated',
+  }));
+
+  await assert.rejects(authService.verificarToken('token-de-prueba'), { status: 403 });
 });
 
 test('actualizarFoto conserva los metadatos existentes al guardar el avatar', async (t) => {
