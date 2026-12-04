@@ -9,12 +9,14 @@ import rutasRoutes from './routes/rutas.routes.js';
 import superAdminRoutes from './routes/superAdmin.routes.js';
 import estadisticasRoutes from './routes/estadisticas.routes.js';
 import estadisticasAdminRoutes from './routes/estadisticasAdmin.routes.js';
+import resenasRoutes from './routes/resenas.routes.js';
 
 const app = express();
 
 app.disable('x-powered-by');
 app.use(cors({
-  origin: process.env.CORS_ORIGIN ?? 'http://localhost:5173',
+  // En producción el frontend vive en Vercel; .env lo define en local
+  origin: process.env.CORS_ORIGIN ?? 'https://lagunabus-front.vercel.app',
   credentials: true,
 }));
 app.use(express.json({ limit: '100kb' }));
@@ -31,6 +33,7 @@ app.use('/api/v1/rutas', rutasRoutes);
 app.use('/api/v1/superadmin', superAdminRoutes);
 app.use('/api/v1/estadisticas', estadisticasRoutes);
 app.use('/api/v1/admin/estadisticas', estadisticasAdminRoutes);
+app.use('/api/v1/resenas', resenasRoutes);
 
 app.use(rutaNoEncontrada);
 app.use(manejarErrores);

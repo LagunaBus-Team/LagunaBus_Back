@@ -107,20 +107,20 @@ BEGIN
 
   INSERT INTO public.reviews (
     id,
-    unidad_id,
+    ruta_id,
     usuario_id,
     calificacion,
     comentario
   )
   VALUES (
     '00000000-0000-4000-8000-000000000005',
-    '00000000-0000-4000-8000-000000000004',
+    '00000000-0000-4000-8000-000000000001',
     demo_user_id,
     5,
     'Resena ficticia para probar el esquema.'
   )
   ON CONFLICT (id) DO UPDATE
-  SET unidad_id = EXCLUDED.unidad_id,
+  SET ruta_id = EXCLUDED.ruta_id,
       usuario_id = EXCLUDED.usuario_id,
       calificacion = EXCLUDED.calificacion,
       comentario = EXCLUDED.comentario;

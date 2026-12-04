@@ -18,6 +18,9 @@ function clienteUsuario(accessToken) {
   );
 }
 
+// URL del frontend en producción (Vercel); en local la define .env
+const FRONTEND_PRODUCCION = 'https://lagunabus-front.vercel.app';
+
 function crearUsuarioAutenticado(authUser, perfil, rol) {
   return {
     id: authUser.id,
@@ -222,7 +225,7 @@ export const authService = {
   // --- Password reset ---
 
   async solicitarReset(correo) {
-    const frontendUrl = process.env.FRONTEND_URL ?? 'http://localhost:5173';
+    const frontendUrl = process.env.FRONTEND_URL ?? FRONTEND_PRODUCCION;
     const { error } = await supabase.auth.resetPasswordForEmail(correo, {
       redirectTo: `${frontendUrl}/nueva-contrasena`,
     });

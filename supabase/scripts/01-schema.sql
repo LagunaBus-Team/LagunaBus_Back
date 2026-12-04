@@ -117,12 +117,13 @@ CREATE TABLE public.units (
 
 CREATE TABLE public.reviews (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  unidad_id UUID NOT NULL REFERENCES public.units (id) ON DELETE RESTRICT,
-  usuario_id UUID NOT NULL REFERENCES public.profiles (id),
+  ruta_id UUID NOT NULL REFERENCES public.routes (id) ON DELETE CASCADE,
+  usuario_id UUID NOT NULL REFERENCES public.profiles (id) ON DELETE CASCADE,
   calificacion INTEGER NOT NULL CHECK (calificacion BETWEEN 1 AND 5),
   comentario TEXT NOT NULL CHECK (length(btrim(comentario)) > 0),
   fecha_creacion TIMESTAMPTZ NOT NULL DEFAULT now(),
-  UNIQUE (unidad_id, usuario_id)
+  fecha_actualizacion TIMESTAMPTZ,
+  UNIQUE (ruta_id, usuario_id)
 );
 
 CREATE TABLE public.incident_reports (
@@ -174,8 +175,10 @@ CREATE INDEX incident_reports_ruta_tipo_fecha_idx
   ON public.incident_reports (ruta_id, tipo, fecha_creacion);
 CREATE INDEX incident_reports_parada_tipo_fecha_idx
   ON public.incident_reports (parada_id, tipo, fecha_creacion);
-CREATE INDEX reviews_unidad_id_idx
-  ON public.reviews (unidad_id);
+CREATE INDEX reviews_ruta_id_idx
+  ON public.reviews (ruta_id);
+CREATE INDEX reviews_usuario_id_idx
+  ON public.reviews (usuario_id);
 CREATE INDEX admin_alerts_ruta_tipo_estado_idx
   ON public.admin_alerts (ruta_id, tipo_incidente, estado);
 CREATE UNIQUE INDEX admin_alerts_one_active_per_route_type_idx
