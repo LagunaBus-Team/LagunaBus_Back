@@ -264,6 +264,10 @@ test('lectura de rutas es pública en el servicio e incluye la ruta por identifi
     'geometria_original',
     'geometria_actual',
     'fecha_creacion',
+    'texto_frente_1',
+    'texto_frente_2',
+    'texto_lado_izq',
+    'texto_lado_der',
     'desvio_temporal',
   ]);
   assert.equal((await service.buscarPorId(routeId)).nombre, 'Ruta Centro');
