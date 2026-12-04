@@ -5,7 +5,6 @@ import { autenticacionController } from '../src/controllers/autenticacionControl
 import { db, supabase } from '../src/config/database.js';
 import { UsuarioModel } from '../src/models/Usuario.js';
 import { authService } from '../src/services/authService.js';
-import { eliminarFoto } from '../src/middlewares/subirfoto.js';
 import { actualizarPerfilSchema, registroSchema } from '../src/validations/authValidation.js';
 
 const perfilId = '8e2c99e4-1cb7-481e-b387-a8b8da60e2c4';
@@ -207,19 +206,107 @@ test('verificarToken rechaza perfiles desactivados', async (t) => {
   await assert.rejects(authService.verificarToken('token-de-prueba'), { status: 403 });
 });
 
-test('actualizarFoto conserva los metadatos existentes al guardar el avatar', async (t) => {
-  const ruta = '/uploads/avatares/nuevo.png';
+test('actualizarFoto sube a Fotos, conserva metadatos y elimina el avatar anterior', async (t) => {
+  const rutaAnterior = `${perfilId}/123e4567-e89b-42d3-a456-426614174000.png`;
+  const metadatos = { ...authUser.user_metadata, fotoStoragePath: rutaAnterior, preferencia: 'oscuro' };
+  const usuarioActual = { ...authUser, user_metadata: metadatos };
+  const buffer = Buffer.from('imagen-de-prueba');
+  let rutaSubida;
+  let metadatosActualizados = false;
+
   t.mock.method(supabase.auth.admin, 'getUserById', async (id) => {
     assert.equal(id, perfilId);
-    return { data: { user: authUser }, error: null };
+    return { data: { user: usuarioActual }, error: null };
   });
   t.mock.method(supabase.auth.admin, 'updateUserById', async (id, datos) => {
     assert.equal(id, perfilId);
-    assert.deepEqual(datos.user_metadata, { ...authUser.user_metadata, foto: ruta });
+    assert.equal(datos.user_metadata.preferencia, 'oscuro');
+    assert.equal(datos.user_metadata.fotoStoragePath, rutaSubida);
+    assert.equal(datos.user_metadata.foto, `https://ejemplo.supabase.co/storage/v1/object/public/Fotos/${rutaSubida}`);
+    metadatosActualizados = true;
     return { data: { user: authUser }, error: null };
   });
+  t.mock.method(supabase.storage, 'from', (bucket) => {
+    assert.equal(bucket, 'Fotos');
+    return {
+      upload: async (ruta, contenido, opciones) => {
+        rutaSubida = ruta;
+        assert.match(ruta, new RegExp(`^${perfilId}/[\\da-f-]+\\.png$`, 'i'));
+        assert.deepEqual(contenido, buffer);
+        assert.deepEqual(opciones, { cacheControl: '3600', contentType: 'image/png', upsert: false });
+        return { data: { path: ruta }, error: null };
+      },
+      getPublicUrl: (ruta) => ({
+        data: { publicUrl: `https://ejemplo.supabase.co/storage/v1/object/public/Fotos/${ruta}` },
+      }),
+      remove: async (rutas) => {
+        assert.equal(metadatosActualizados, true);
+        assert.deepEqual(rutas, [rutaAnterior]);
+        return { data: rutas.map((path) => ({ name: path })), error: null };
+      },
+    };
+  });
 
-  await authService.actualizarFoto(perfilId, ruta);
+  const foto = await authService.actualizarFoto(perfilId, { mimetype: 'image/png', buffer });
+
+  assert.equal(foto, `https://ejemplo.supabase.co/storage/v1/object/public/Fotos/${rutaSubida}`);
+});
+
+test('actualizarFoto elimina el archivo nuevo si falla la actualización de metadatos', async (t) => {
+  const metadatos = { ...authUser.user_metadata };
+  let rutaSubida;
+  let rutasEliminadas;
+
+  t.mock.method(supabase.auth.admin, 'getUserById', async () => ({
+    data: { user: { ...authUser, user_metadata: metadatos } },
+    error: null,
+  }));
+  t.mock.method(supabase.auth.admin, 'updateUserById', async () => ({
+    data: null,
+    error: new Error('Falló la actualización'),
+  }));
+  t.mock.method(supabase.storage, 'from', () => ({
+    upload: async (ruta) => {
+      rutaSubida = ruta;
+      return { data: { path: ruta }, error: null };
+    },
+    getPublicUrl: (ruta) => ({
+      data: { publicUrl: `https://ejemplo.supabase.co/storage/v1/object/public/Fotos/${ruta}` },
+    }),
+    remove: async (rutas) => {
+      rutasEliminadas = rutas;
+      return { data: rutas.map((path) => ({ name: path })), error: null };
+    },
+  }));
+
+  await assert.rejects(
+    authService.actualizarFoto(perfilId, { mimetype: 'image/png', buffer: Buffer.from('imagen') }),
+    { message: 'Falló la actualización' },
+  );
+  assert.deepEqual(rutasEliminadas, [rutaSubida]);
+});
+
+test('actualizarFoto no elimina una ruta anterior que pertenece a otro usuario', async (t) => {
+  const metadatos = {
+    ...authUser.user_metadata,
+    fotoStoragePath: `${otroPerfilId}/123e4567-e89b-42d3-a456-426614174000.png`,
+  };
+  t.mock.method(supabase.auth.admin, 'getUserById', async () => ({
+    data: { user: { ...authUser, user_metadata: metadatos } },
+    error: null,
+  }));
+  t.mock.method(supabase.auth.admin, 'updateUserById', async () => ({ data: { user: authUser }, error: null }));
+  t.mock.method(supabase.storage, 'from', () => ({
+    upload: async (ruta) => ({ data: { path: ruta }, error: null }),
+    getPublicUrl: (ruta) => ({
+      data: { publicUrl: `https://ejemplo.supabase.co/storage/v1/object/public/Fotos/${ruta}` },
+    }),
+    remove: async () => {
+      assert.fail('No debe eliminar un objeto fuera de la carpeta del usuario.');
+    },
+  }));
+
+  await authService.actualizarFoto(perfilId, { mimetype: 'image/png', buffer: Buffer.from('imagen') });
 });
 
 test('PATCH /auth/perfil actualiza el usuario autenticado y recorta el valor', async (t) => {
@@ -260,7 +347,8 @@ test('PATCH /auth/perfil actualiza el usuario autenticado y recorta el valor', a
   }
 });
 
-test('POST /auth/perfil/foto guarda el avatar y lo sirve como archivo estático', async (t) => {
+test('POST /auth/perfil/foto devuelve la URL pública del avatar en Storage', async (t) => {
+  const foto = `https://ejemplo.supabase.co/storage/v1/object/public/Fotos/${perfilId}/avatar.png`;
   t.mock.method(authService, 'verificarToken', async () => ({
     id: perfilId,
     correo: authUser.email,
@@ -269,15 +357,16 @@ test('POST /auth/perfil/foto guarda el avatar y lo sirve como archivo estático'
     foto: null,
     rol: 'usuario',
   }));
-  t.mock.method(authService, 'actualizarFoto', async (id, ruta) => {
+  t.mock.method(authService, 'actualizarFoto', async (id, archivo) => {
     assert.equal(id, perfilId);
-    assert.ok(ruta.startsWith(`/uploads/avatares/${perfilId}-`));
+    assert.equal(archivo.mimetype, 'image/png');
+    assert.deepEqual(archivo.buffer, Buffer.from('imagen-de-prueba'));
+    return foto;
   });
 
   const server = app.listen(0, '127.0.0.1');
   await new Promise((resolve) => server.once('listening', resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
-  let rutaFoto = '';
 
   try {
     const sinArchivo = await fetch(`${base}/api/v1/auth/perfil/foto`, {
@@ -297,16 +386,8 @@ test('POST /auth/perfil/foto guarda el avatar y lo sirve como archivo estático'
 
     assert.equal(response.status, 200);
     const body = await response.json();
-    rutaFoto = body.data.usuario.foto;
-    assert.ok(rutaFoto.endsWith('.png'));
-
-    const imagen = await fetch(`${base}${rutaFoto}`);
-    assert.equal(imagen.status, 200);
-    assert.match(imagen.headers.get('content-type'), /^image\/png/);
-    assert.equal(imagen.headers.get('x-content-type-options'), 'nosniff');
-    await imagen.arrayBuffer();
+    assert.equal(body.data.usuario.foto, foto);
   } finally {
-    if (rutaFoto) await eliminarFoto(rutaFoto);
     await new Promise((resolve, reject) => {
       server.close((err) => (err ? reject(err) : resolve()));
     });

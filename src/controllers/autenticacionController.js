@@ -1,6 +1,5 @@
 import { authService } from '../services/authService.js';
 import { UsuarioModel } from '../models/Usuario.js';
-import { eliminarFoto } from '../middlewares/subirfoto.js';
 import { ok, creado, error } from '../utils/respuestas.js';
 
 export const autenticacionController = {
@@ -58,13 +57,10 @@ export const autenticacionController = {
   async actualizarFoto(req, res, next) {
     if (!req.file) return error(res, 'Selecciona una imagen para subir.', 400);
 
-    const ruta = `/uploads/avatares/${req.file.filename}`;
     try {
-      await authService.actualizarFoto(req.usuario.id, ruta);
-      await eliminarFoto(req.usuario.foto);
-      return ok(res, { usuario: { ...req.usuario, foto: ruta } });
+      const foto = await authService.actualizarFoto(req.usuario.id, req.file);
+      return ok(res, { usuario: { ...req.usuario, foto } });
     } catch (err) {
-      await eliminarFoto(ruta);
       next(err);
     }
   },
