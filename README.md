@@ -34,13 +34,10 @@ Los SuperAdmins se crean mediante el script local `npm run bootstrap:superadmin`
 
 - `GET /api/v1/rutas` y `GET /api/v1/rutas/:id`: lectura pública. La colección acepta `?activo=true` o `?activo=false`; sin filtro devuelve todas las rutas.
 - `POST /api/v1/rutas`: crea una ruta para el `route_admin` autenticado y asigna ese perfil como administrador de la ruta.
-- `POST /api/v1/rutas/:id/desvios`: registra un desvío de una ruta para su `route_admin` asignado, con geometría alterna, motivo y fechas de inicio/fin. Si la ruta aún no tiene administrador, el `route_admin` autenticado puede reclamarla de forma condicional al registrar su primer desvío; no puede modificarla si ya pertenece a otro administrador.
 - `PATCH /api/v1/rutas/:id`: actualiza una ruta solo si el usuario autenticado conserva el rol `route_admin` y es su administrador asignado.
 - `DELETE /api/v1/rutas/:id`: realiza baja lógica (`activo: false`) con la misma autorización; no elimina filas ni relaciones.
 
-Las mutaciones requieren `Authorization: Bearer <token>` de Supabase Auth. La asignación de `route_admin` se verifica en `profile_roles` en cada mutación; el rol se puede asignar desde la API SuperAdmin protegida. La tabla y el contrato están basados en el esquema candidato documentado en [`supabase/README.md`](supabase/README.md); este cambio no aplica el SQL ni valida conectividad con un proyecto Supabase.
-
-Las lecturas de rutas incluyen `desvio_temporal`: el desvío vigente con `motivo`, `geometria_nueva`, `fecha_inicio` y `fecha_fin`, o `null` fuera de su periodo. El periodo se interpreta como `[fecha_inicio, fecha_fin)`. Registrar el desvío conserva la geometría base en `route_changes`; no reemplaza `routes.geometria_actual` ni calcula una ruta alterna automáticamente.
+Las mutaciones requieren `Authorization: Bearer <token>` de Supabase Auth. La asignación de `route_admin` se verifica en `profile_roles` en cada mutación; actualmente no hay un endpoint para otorgar ese rol. La tabla y el contrato están basados en el esquema candidato documentado en [`supabase/README.md`](supabase/README.md); este cambio no aplica el SQL ni valida conectividad con un proyecto Supabase.
 
 Para pruebas locales de este módulo, puedes abrir temporalmente las mutaciones sin token ni rol definiendo `$env:NODE_ENV = 'development'` y `$env:RUTAS_SIN_PROTECCION = 'true'` en PowerShell antes de iniciar el servidor. El valor predeterminado es `false`; la apertura solo se habilita con ambos valores exactos y nunca en `production`. Aunque se omite autenticación, rol y propiedad, las validaciones de los datos siguen activas. No habilites esta opción con datos o servicios reales.
 
@@ -104,40 +101,6 @@ La respuesta de creación y consulta tiene la forma siguiente; las propiedades o
 
 `PATCH /api/v1/rutas/{id}` acepta uno o más campos editables con el mismo formato (por ejemplo `{ "nombre": "Ruta actualizada" }`). Los valores se validan contra las restricciones del esquema SQL; esta validación no se desactiva para evitar escrituras incompatibles con la base de datos.
 
-`POST /api/v1/rutas/{id}/desvios` acepta `motivo`, una `geometria_nueva` tipo `LineString` y `fecha_inicio`/`fecha_fin` como fechas ISO 8601 con zona horaria. La fecha de fin debe ser posterior al inicio; no se permiten periodos que se traslapen en la misma ruta. Ejemplo:
-
-```json
-{
-  "motivo": "Obras en la avenida",
-  "geometria_nueva": {
-    "type": "LineString",
-    "coordinates": [[-103.46, 25.54], [-103.43, 25.57]]
-  },
-  "fecha_inicio": "2026-11-27T08:00:00-06:00",
-  "fecha_fin": "2026-11-27T18:00:00-06:00"
-}
-```
-
-La respuesta pública de ruta expone `desvio_temporal` solo durante el periodo indicado; al finalizar, deja de mostrar el aviso y la geometría base almacenada permanece intacta. El esquema candidato de Supabase debe estar actualizado y aplicado manualmente para que la escritura funcione.
-
-## API de reportes
-
-- `POST /api/v1/reportes`: crea un incidente ciudadano autenticado.
-- Campos: `tipo` obligatorio; `ruta_id` y/o `parada_id`; `latitud` y `longitud` opcionales juntas; `descripcion` opcional hasta 2000 caracteres.
-- Tipos reales: `bloqueo`, `choque`, `desvio`, `lentitud`. Estado inicial: `pendiente`.
-- Máximo: 5 reportes por usuario por día UTC. El backend consulta y aplica el límite; el Front solo ofrece feedback.
-- RLS no tiene políticas en `incident_reports`, por lo que las escrituras del backend deben ejecutarse con la credencial de servicio configurada en el servidor.
-- Cuando el reporte incluye `ruta_id`, el backend evalúa automáticamente la generación de alertas: 4 personas distintas en una ventana de 60 minutos.
-
-## API de alertas
-
-- `GET /api/v1/alertas`: lista alertas de las rutas asignadas al `route_admin` autenticado. Acepta `?estado=pendiente|en_revision|confirmada|descartada|resuelta` y `?ruta_id=<uuid>`.
-- `PATCH /api/v1/alertas/:id/estado`: actualiza el estado de una alerta propia. El cuerpo es `{ "estado": "en_revision" }`; las transiciones permitidas son pendiente → en revisión/confirmada/descartada, en revisión → confirmada/descartada y confirmada → resuelta.
-- Ambos endpoints requieren token Bearer y verifican en el backend la asignación de la ruta; ser administrador global por sí solo no permite revisar alertas de rutas ajenas.
-- Cada alerta listada incluye `ruta: { id, numero, nombre }` para identificarla en el panel sin exponer solo el UUID.
-- `ALERTAS_UMBRAL` configura el mínimo de reportantes distintos (predeterminado: `4`); `ALERTAS_VENTANA_MINUTOS` configura la ventana (predeterminado: `60`). Ambos valores deben ser enteros positivos.
-
-El servicio `alertasService.evaluarAcumulacion({ rutaId, tipo })` calcula la cantidad de usuarios distintos con reportes no archivados dentro de la ventana y genera o actualiza una alerta al alcanzar el umbral. Tras una alerta descartada o resuelta, requiere el umbral completo de usuarios distintos con reportes posteriores al `ventana_fin` anterior antes de generar otra; así no reactiva la misma evidencia. El módulo de reportes de CM-36 debe invocarlo después de guardar un reporte asociado a una ruta; ese módulo aún no está implementado en esta rama, por lo que la generación automática todavía no está conectada a una petición de usuario. La consulta y revisión también requieren las tablas `incident_reports` y `admin_alerts`; no se aplicó ninguna migración.
 ## API de paradas (CM-29)
 
 La implementación está publicada en la rama `CM-29-modulo-de-paradas` (commit `a3c853d`); aún no está integrada en `devl`.
@@ -152,7 +115,7 @@ Usa esta sección junto con los README de ambos repositorios en la rama CM-29. L
 
 ## Configuración de Supabase
 
-Los scripts SQL de esquema y datos ficticios, además de los pasos para ejecutarlos desde el panel de Supabase, están en [`supabase/README.md`](supabase/README.md). El modelo canónico del proyecto sigue marcado como propuesto; revisa las decisiones pendientes antes de usarlo con datos reales. Ejecutar esos scripts en Supabase es un paso manual y no forma parte de `npm run check:setup` ni de las pruebas locales. Para inventariar el esquema que ya está aplicado sin modificarlo, usa el diagnóstico de solo lectura [`supabase/diagnostics/inspect-current-schema.sql`](supabase/diagnostics/inspect-current-schema.sql); compara objetos observados con el modelo propuesto del README canónico.
+Los scripts SQL de esquema y datos ficticios, además de los pasos para ejecutarlos desde el panel de Supabase, están en [`supabase/README.md`](supabase/README.md). El modelo canónico del proyecto sigue marcado como propuesto; revisa las decisiones pendientes antes de usarlo con datos reales. Ejecutar esos scripts en Supabase es un paso manual y no forma parte de `npm run check:setup` ni de las pruebas locales.
 
 ## Pruebas
 

@@ -30,6 +30,10 @@ const camposRuta = {
   verificado_en: z.iso.datetime({ offset: true }).nullable().optional(),
   geometria_original: lineaSchema.nullable().optional(),
   geometria_actual: lineaSchema.nullable().optional(),
+  texto_frente_1: z.string().max(200).nullable().optional(),
+  texto_frente_2: z.string().max(200).nullable().optional(),
+  texto_lado_izq: z.string().max(200).nullable().optional(),
+  texto_lado_der: z.string().max(200).nullable().optional(),
 };
 
 export const rutaIdSchema = z.object({

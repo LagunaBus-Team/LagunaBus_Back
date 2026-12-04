@@ -19,6 +19,10 @@ const columnasRuta = [
   'geometria_original',
   'geometria_actual',
   'fecha_creacion',
+  'texto_frente_1',
+  'texto_frente_2',
+  'texto_lado_izq',
+  'texto_lado_der',
 ].join(', ');
 
 const columnasAvisoDesvio = 'id, ruta_id, motivo, fecha_inicio, fecha_fin, geometria_nueva';
