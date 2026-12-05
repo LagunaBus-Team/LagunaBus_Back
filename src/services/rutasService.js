@@ -116,7 +116,8 @@ export function crearRutasService(clienteDb = db, { ahora = () => new Date() } =
 
     await verificarRouteAdmin(profileId);
     const propietarioId = await buscarPropietario(id);
-    if (propietarioId !== profileId) {
+    // route_admin puede editar rutas sin dueño (null) o las que le pertenecen
+    if (propietarioId !== null && propietarioId !== profileId) {
       throw errorHttp('Solo el administrador asignado puede modificar esta ruta.', 403);
     }
   }
@@ -254,22 +255,24 @@ export function crearRutasService(clienteDb = db, { ahora = () => new Date() } =
     async actualizar(id, datos, profileId) {
       await verificarPropiedad(id, profileId);
 
+      const sinProteccion = rutasSinProteccionEnDesarrollo();
+
       let consulta = clienteDb
         .from('routes')
         .update(datos)
         .eq('id', id);
-      if (!rutasSinProteccionEnDesarrollo()) {
-        consulta = consulta.eq('route_admin_profile_id', profileId);
+      if (!sinProteccion) {
+        consulta = consulta.or(`route_admin_profile_id.eq.${profileId},route_admin_profile_id.is.null`);
       }
       const { data, error } = await consulta.select(columnasRuta).maybeSingle();
 
       if (error) manejarErrorBaseDatos(error);
       if (!data) {
         throw errorHttp(
-          rutasSinProteccionEnDesarrollo()
+          sinProteccion
             ? 'Ruta no encontrada.'
             : 'Solo el administrador asignado puede modificar esta ruta.',
-          rutasSinProteccionEnDesarrollo() ? 404 : 403
+          sinProteccion ? 404 : 403
         );
       }
 
@@ -279,22 +282,24 @@ export function crearRutasService(clienteDb = db, { ahora = () => new Date() } =
     async eliminar(id, profileId) {
       await verificarPropiedad(id, profileId);
 
+      const sinProteccion = rutasSinProteccionEnDesarrollo();
+
       let consulta = clienteDb
         .from('routes')
         .update({ activo: false })
         .eq('id', id);
-      if (!rutasSinProteccionEnDesarrollo()) {
-        consulta = consulta.eq('route_admin_profile_id', profileId);
+      if (!sinProteccion) {
+        consulta = consulta.or(`route_admin_profile_id.eq.${profileId},route_admin_profile_id.is.null`);
       }
       const { data, error } = await consulta.select(columnasRuta).maybeSingle();
 
       if (error) manejarErrorBaseDatos(error);
       if (!data) {
         throw errorHttp(
-          rutasSinProteccionEnDesarrollo()
+          sinProteccion
             ? 'Ruta no encontrada.'
             : 'Solo el administrador asignado puede modificar esta ruta.',
-          rutasSinProteccionEnDesarrollo() ? 404 : 403
+          sinProteccion ? 404 : 403
         );
       }
 

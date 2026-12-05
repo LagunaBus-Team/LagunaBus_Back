@@ -43,7 +43,7 @@ router.post(
 router.delete(
   '/:id',
   requerirAutenticacion,
-  requerirRol('route_admin', 'application_admin'),
+  requerirRol('admin'),
   validar(resenaIdSchema, 'params'),
   resenasController.eliminar,
 );

@@ -1,156 +1,144 @@
 # LagunaBus Back
 
-API REST de LagunaBus. Este repositorio contiene únicamente el backend; la documentación académica del proyecto permanece en la carpeta workspace madre.
+API REST de LagunaBus: backend en Node.js + Express con base de datos Supabase (Postgres, Auth, Storage). Este repositorio contiene únicamente el backend; el frontend vive en `LagunaBus-Team/LagunaBus_Front` y la documentación académica en `LagunaBus_README`.
+
+- Producción: `https://laguna-bus-back.vercel.app` (healthcheck en `GET /api/v1/health`).
+- CI: GitHub Actions ejecuta `npm test` en cada push/PR a `devl` o `prod`.
 
 ## Requisitos
 
 - Node.js 24
 - npm 11
 
+## Variables de entorno
+
+Copia `.env.example` a `.env` y define:
+
+| Variable | Uso |
+|---|---|
+| `SUPABASE_URL` | URL del proyecto Supabase (obligatoria) |
+| `SUPABASE_SERVICE_ROLE_KEY` | Clave de administración; solo en el backend, jamás en el frontend |
+| `SUPABASE_ANON_KEY` | Clave pública del proyecto; la usa el cliente de MFA como `apikey` mientras el `Authorization` lleva el token del usuario |
+| `JWT_SECRET` | Secreto de la sesión |
+| `CORS_ORIGIN` | Origen permitido del frontend (`http://localhost:5173` en local; el dominio de Vercel en producción) |
+| `FRONTEND_URL` | Origen del frontend para los enlaces de recuperación de contraseña |
+| `NODE_ENV` / `RUTAS_SIN_PROTECCION` | Bypass de autenticación de rutas **solo** en desarrollo (ambos valores exactos) |
+| `PORT` | Puerto del servidor (3000 por defecto) |
+
 ## Desarrollo local
 
-```powershell
+```bash
 npm ci
-npm run check:setup
-npm test
-npm run dev
+npm run check:setup   # comprueba Node 24, dependencias y archivos
+npm test              # 60 pruebas
+npm run dev           # escucha en http://localhost:3000
 ```
 
-`npm run check:setup` comprueba Node.js 24, dependencias y archivos necesarios. El servidor escucha por defecto en `http://localhost:3000`; `GET http://localhost:3000/api/v1/health` solo comprueba que la API responde. `npm run dev` carga `.env`; el módulo de rutas requiere `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` para leer y escribir en Supabase. Si necesitas cambiar el puerto en PowerShell, define `$env:PORT = "3001"` antes de arrancarlo.
+## Arquitectura
 
-Los avatares se suben desde `POST /api/v1/auth/perfil/foto` al bucket público `Fotos` de Supabase Storage. El backend usa `SUPABASE_SERVICE_ROLE_KEY`; nunca la configures en el Front. Multer mantiene los formatos JPG, PNG y WebP y el límite de 2 MB. Al cambiar una foto, se elimina la anterior del bucket después de actualizar los metadatos de Auth. Los avatares anteriores guardados en `/uploads/avatares/` no se migran automáticamente; cópialos a Storage y actualiza sus metadatos o solicita que se vuelvan a subir.
+Por módulo, en capas:
 
-## Módulo SuperAdmin (CM-49)
-
-Todos los endpoints requieren un token Bearer de Supabase Auth y el rol exacto `application_admin`, comprobado contra `profile_roles` en cada solicitud:
-
-- `GET /api/v1/superadmin/usuarios`: lista perfiles, correo, estado y roles.
-- `POST /api/v1/superadmin/usuarios`: crea una cuenta normal (`rol: "user"`) o un administrador de rutas (`rol: "route_admin"`). No permite crear SuperAdmins desde la API.
-- `PATCH /api/v1/superadmin/usuarios/:id`: modifica únicamente `nombre` y/o `usuario`.
-- `PATCH /api/v1/superadmin/usuarios/:id/estado`: activa o desactiva con `{ "estado_cuenta": "active" }` o `{ "estado_cuenta": "deactivated" }`. Desactivar bloquea login y solicitudes autenticadas; también archiva los reportes no archivados.
-- `DELETE /api/v1/superadmin/usuarios/:id`: elimina una cuenta y los reportes asociados según las FK. No permite eliminar o desactivar SuperAdmins ni borrarse a sí mismo; las referencias restrictivas de la base pueden impedir una eliminación.
-
-Los SuperAdmins se crean mediante el script local `npm run bootstrap:superadmin`. Configura `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` en `.env`; el comando pregunta cuántas cuentas crear (1 por defecto, máximo 20) y solicita nombre, correo y contraseña oculta para cada una. Puede ejecutarse aunque ya existan otros SuperAdmins; cada cuenta debe usar un correo distinto. Si falla el guardado del perfil/rol, elimina la cuenta Auth parcial. El script no se publica como endpoint y no ejecuta migraciones ni SQL.
-
-## API de rutas
-
-- `GET /api/v1/rutas` y `GET /api/v1/rutas/:id`: lectura pública. La colección acepta `?activo=true` o `?activo=false`; sin filtro devuelve todas las rutas.
-- `POST /api/v1/rutas`: crea una ruta para el `route_admin` autenticado y asigna ese perfil como administrador de la ruta.
-- `PATCH /api/v1/rutas/:id`: actualiza una ruta solo si el usuario autenticado conserva el rol `route_admin` y es su administrador asignado.
-- `DELETE /api/v1/rutas/:id`: realiza baja lógica (`activo: false`) con la misma autorización; no elimina filas ni relaciones.
-
-Las mutaciones requieren `Authorization: Bearer <token>` de Supabase Auth. La asignación de `route_admin` se verifica en `profile_roles` en cada mutación; actualmente no hay un endpoint para otorgar ese rol. La tabla y el contrato están basados en el esquema candidato documentado en [`supabase/README.md`](supabase/README.md); este cambio no aplica el SQL ni valida conectividad con un proyecto Supabase.
-
-Para pruebas locales de este módulo, puedes abrir temporalmente las mutaciones sin token ni rol definiendo `$env:NODE_ENV = 'development'` y `$env:RUTAS_SIN_PROTECCION = 'true'` en PowerShell antes de iniciar el servidor. El valor predeterminado es `false`; la apertura solo se habilita con ambos valores exactos y nunca en `production`. Aunque se omite autenticación, rol y propiedad, las validaciones de los datos siguen activas. No habilites esta opción con datos o servicios reales.
-
-### Contrato de request y response
-
-Las respuestas exitosas usan `{ "ok": true, "data": ... }`; los errores incluyen `ok: false` y un mensaje. Cada objeto de ruta devuelve todas las columnas de `routes`, incluyendo `route_admin_profile_id`. No devuelve automáticamente relaciones de `route_stops`, `stops` o `units`; por ahora la API implementa CRUD de la tabla `routes`, no de las diez tablas del esquema.
-
-`POST /api/v1/rutas` requiere `nombre`. Los campos restantes son opcionales o tienen valores por defecto en PostgreSQL. `id`, `route_admin_profile_id` y `fecha_creacion` son administrados por el servidor. Ejemplo completo:
-
-```json
-{
-  "numero": "TEST-01",
-  "nombre": "Ruta de prueba",
-  "descripcion": "Ruta ficticia para pruebas",
-  "tarifa": 12.5,
-  "horario_inicio": "06:00:00",
-  "horario_fin": "22:00:00",
-  "frecuencia_minutos": 15,
-  "color_hex": "#555555",
-  "activo": true,
-  "estado_dato": "demo",
-  "fuente_dato": "Prueba local",
-  "verificado_en": null,
-  "geometria_original": {
-    "type": "LineString",
-    "coordinates": [[-103.45, 25.55], [-103.44, 25.56]]
-  },
-  "geometria_actual": null
-}
+```
+routes/*.routes.js        → define endpoints y aplica middlewares
+validations/*.js          → esquemas Zod que validan body/params/query
+controllers/*.js           → orquestan la petición y formatean la respuesta
+models/*.js / services/*.js → lógica de negocio y acceso a datos
+config/database.js         → cliente Supabase service-role (PostgREST)
 ```
 
-La respuesta de creación y consulta tiene la forma siguiente; las propiedades opcionales pueden ser `null`:
+Middlewares transversales: `autenticacion.js` (valida el Bearer token contra Supabase Auth en cada request y carga perfil+rol en `req.usuario`), `autorizacion.js` (`requerirRol`), `validacion.js` (Zod), `errores.js` (manejo central de errores). Las respuestas usan `{ ok: true, data }` / `{ ok: false, mensaje, errores }`.
 
-```json
-{
-  "ok": true,
-  "data": {
-    "id": "00000000-0000-4000-8000-000000000001",
-    "numero": "TEST-01",
-    "nombre": "Ruta de prueba",
-    "descripcion": "Ruta ficticia para pruebas",
-    "tarifa": 12.5,
-    "horario_inicio": "06:00:00",
-    "horario_fin": "22:00:00",
-    "frecuencia_minutos": 15,
-    "color_hex": "#555555",
-    "activo": true,
-    "route_admin_profile_id": null,
-    "estado_dato": "demo",
-    "fuente_dato": "Prueba local",
-    "verificado_en": null,
-    "geometria_original": {
-      "type": "LineString",
-      "coordinates": [[-103.45, 25.55], [-103.44, 25.56]]
-    },
-    "geometria_actual": null,
-    "fecha_creacion": "2026-11-13T18:00:00.000Z"
-  }
-}
-```
+Roles en `profile_roles`: `user`, `route_admin`, `application_admin`. El rol principal se resuelve en `models/Usuario.js` (`obtenerRolPrincipal`): route_admin y application_admin se presentan como `admin` ante los endpoints que usan `requerirRol('admin')`; el superadmin tiene además `requerirSuperAdmin`.
 
-`PATCH /api/v1/rutas/{id}` acepta uno o más campos editables con el mismo formato (por ejemplo `{ "nombre": "Ruta actualizada" }`). Los valores se validan contra las restricciones del esquema SQL; esta validación no se desactiva para evitar escrituras incompatibles con la base de datos.
+## Autenticación y cuenta (CM-27, CM-50)
 
-## API de paradas (CM-29)
+- `POST /auth/registro` — crea cuenta Auth + perfil + rol `user`; usuario único; limpieza de cuenta parcial si falla algo.
+- `POST /auth/login` — correo/contraseña contra Supabase Auth. Si el usuario tiene un factor TOTP **verificado**, responde `{ requiereMfa, factorId, accessToken }` (sesión parcial AAL1).
+- `POST /auth/mfa/verificar-login` — `challenge` + `verify` con el código de 6 dígitos; devuelve la sesión completa (AAL2, nuevo token), usuario y rol.
+- `GET /auth/verificar` — valida el token y devuelve el usuario (rol y perfil).
+- `POST /auth/logout` — cierre de sesión.
 
-La implementación está publicada en la rama `CM-29-modulo-de-paradas` (commit `a3c853d`); aún no está integrada en `devl`.
+### MFA / TOTP (2FA)
 
-- Lectura pública: `GET /api/v1/paradas?activo=true|false&busqueda=...`, `GET /api/v1/paradas/:id` y `GET /api/v1/paradas/:id/rutas`.
-- Gestión de paradas: `POST /api/v1/paradas`, `PUT /api/v1/paradas/:id`, `PATCH /api/v1/paradas/:id/activar`, `PATCH /api/v1/paradas/:id/desactivar` y `DELETE /api/v1/paradas/:id`. Las mutaciones requieren autenticación y rol `admin`; eliminar una parada también elimina sus relaciones en `route_stops`.
-- Relación ruta-parada: `GET /api/v1/rutas/:id/paradas`, `POST /api/v1/rutas/:id/paradas`, `PUT /api/v1/rutas/:id/paradas/orden` y `DELETE /api/v1/rutas/:id/paradas/:paradaId?sentido=ida|vuelta`. La relación conserva sentido y orden.
-- Nombre, descripción y coordenadas se validan en la API; latitud y longitud deben enviarse juntas. La lectura no requiere autenticación.
-- Las mutaciones de relaciones requieren token, pero la rama actual no comprueba que quien modifica la relación sea administrador propietario de la ruta. El bypass de autenticación solo aplica en desarrollo cuando se habilita expresamente; revisar la autorización de propiedad antes de usar con datos reales.
+- `GET /auth/mfa/factores` — lista los factores TOTP del usuario (detecta si ya tiene 2FA activo).
+- `POST /auth/mfa/iniciar` — enrola un factor TOTP y devuelve QR + secret + URI.
+- `POST /auth/mfa/verificar-enrolamiento` — verifica el código y activa el factor.
+- `DELETE /auth/mfa/desactivar` — elimina el factor (schema propio `mfaDesactivarSchema`, solo `factorId`).
 
-Usa esta sección junto con los README de ambos repositorios en la rama CM-29. La información no describe el checkout `devl` hasta que los cambios sean integrados.
+Las operaciones MFA usan un cliente Supabase autenticado **como el usuario** (`clienteUsuario(accessToken)`): la `SUPABASE_ANON_KEY` identifica el proyecto en `apikey` y el `Authorization: Bearer` lleva la identidad del usuario. El backend nunca ve el secret después de la verificación.
 
-## Configuración de Supabase
+### Perfil y recuperación
 
-Los scripts SQL de esquema y datos ficticios, además de los pasos para ejecutarlos desde el panel de Supabase, están en [`supabase/README.md`](supabase/README.md). El modelo canónico del proyecto sigue marcado como propuesto; revisa las decisiones pendientes antes de usarlo con datos reales. Ejecutar esos scripts en Supabase es un paso manual y no forma parte de `npm run check:setup` ni de las pruebas locales.
+- `PATCH /auth/perfil` — cambia el nombre de usuario.
+- `POST /auth/perfil/foto` — sube el avatar al bucket público `Fotos` de Supabase Storage (JPG/PNG/WebP, 2 MB, nombre `{userId}/{uuid}.{ext}` vía Multer); actualiza `user_metadata` y borra el avatar anterior verificando propiedad (`esRutaAvatarPropia`). El backend usa `SUPABASE_SERVICE_ROLE_KEY`; nunca la configures en el frontend.
+- `POST /auth/reset/solicitar` — correo de recuperación con `redirectTo = FRONTEND_URL/nueva-contrasena`; no revela si el correo existe (anti-enumeración).
+- `POST /auth/reset/confirmar` — valida el token y cambia la contraseña.
+
+## Rutas (CM-28, CM-38) y paradas (CM-29)
+
+Integrados en `devl`.
+
+- `GET /rutas` / `GET /rutas/:id` — lectura; la colección acepta `?activo=true|false`.
+- `POST /rutas` — crea la ruta y asigna al `route_admin` autenticado como su administrador.
+- `PATCH /rutas/:id` — actualiza (requiere rol y propiedad).
+- `DELETE /rutas/:id` — baja lógica (`activo: false`).
+- `POST /rutas/:id/desvios` — registra un desvío temporal (geometría GeoJSON + ventana de vigencia, valida solapamientos).
+- `GET /paradas` / `:id` / `:id/rutas` — lectura pública (búsqueda, filtro activo).
+- `POST/PUT/PATCH/DELETE /paradas...` — gestión con autenticación y rol.
+- Relaciones ruta-parada: `GET/POST/PUT/DELETE /rutas/:id/paradas...` con sentido (ida/vuelta) y orden.
+
+Para pruebas locales sin token: `NODE_ENV=development` + `RUTAS_SIN_PROTECCION=true` (solo lectura pública de rutas en desarrollo; nunca en producción).
+
+## Reportes ciudadanos (CM-36/44) y alertas (CM-43)
+
+- `POST /reportes` — incidente con tipo (`bloqueo|choque|desvio|lentitud`), ruta y/o parada, coordenadas opcionales y descripción ≤ 2000 chars. **Límite: 5 reportes por usuario por día** (429 al pasarse). Coordenadas van juntas; checks equivalentes en la BD.
+- El servicio de alertas evalúa acumulación de reportes por (ruta, tipo, ventana) y genera `admin_alerts` con estados `pendiente → en_revision → confirmada → resuelta/descartada`; los endpoints de alertas requieren rol admin.
+
+## Reseñas de usuarios (CM-51)
+
+- `GET /resenas?ruta_id=` — lista reseñas (de una ruta o todas) con join a ruta y usuario, total y promedio. Público.
+- `POST /resenas` — crea o **actualiza** la reseña del usuario para una ruta (`ruta_id`, `calificacion` 1-5, `comentario` 3-500 chars). Requiere sesión. Una reseña por usuario y ruta (UNIQUE en la tabla `reviews`).
+- `DELETE /resenas/:id` — elimina una reseña (rol admin).
+
+Migración: `supabase/scripts/04-reviews-rutas.sql` (tabla `reviews` por ruta).
+
+## Estadísticas (CM-41)
+
+- `/estadisticas/*` (resumen, por-mes, usuarios, reportes, rutas, exportar) — requiere superadmin.
+- `/admin/estadisticas/*` (resumen, serie, exportar) — requiere rol admin.
+
+## SuperAdmin (CM-49)
+
+Todos los endpoints requieren rol exacto `application_admin`:
+
+- `GET /superadmin/usuarios`, `POST` (crea `user` o `route_admin`; no permite SuperAdmins desde la API), `PATCH /:id` (nombre/usuario), `PATCH /:id/estado` (activa/desactiva; desactivar bloquea login y archiva reportes), `DELETE /:id` (con protecciones: no borrar SuperAdmins ni a sí mismo).
+
+Los SuperAdmins se crean con `npm run bootstrap:superadmin` (requiere `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY`; pregunta las cuentas en la terminal).
+
+## Base de datos (Supabase)
+
+Scripts SQL versionados en `supabase/scripts/`, se ejecutan manualmente desde el SQL Editor en orden:
+
+1. `01-schema.sql` — esquema completo (enums, checks, FKs, índices, RLS).
+2. `02-demo-data.sql` — fixtures idempotentes.
+3. `04-reviews-rutas.sql` — migración de `reviews` a reseñas por ruta.
+
+Tablas: `profiles`, `profile_roles`, `routes`, `stops`, `route_stops`, `units`, `reviews`, `incident_reports`, `admin_alerts`, `route_changes`. Las reglas de integridad viven en la BD además de la validación Zod (doble capa).
 
 ## Pruebas
 
-```powershell
+```bash
 npm test
 ```
 
-GitHub Actions ejecuta las pruebas en cada pull request dirigido a `devl` o `prod` y en cada push a esas ramas.
+11 archivos, 60 pruebas (modelos, API con la app real y dependencias inyectadas, scripts SQL, health). Cobren: auth/perfil/MFA, rutas, paradas, alertas, reportes, superadmin, setup.
 
-## Ramas y primer push
+## Despliegue
 
-- `devl`: rama de integración para cambios generales.
-- `prod`: rama estable y base para despliegues.
-- Flujo recomendado: ramas de tarea hacia `devl`; PR de `devl` hacia `prod` para liberar una versión.
+- Vercel sirve el backend en `https://laguna-bus-back.vercel.app` con las variables de entorno del proyecto (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_ANON_KEY`, `JWT_SECRET`, `FRONTEND_URL=https://lagunabus-front.vercel.app`, `CORS_ORIGIN`).
+- `authService.js` incluye respaldo `FRONTEND_PRODUCCION` al dominio del frontend si `FRONTEND_URL` no está definida.
 
-Después de crear un repositorio remoto vacío en GitHub y copiar su URL:
+## Ramas y flujo
 
-```powershell
-git remote add origin <URL_DEL_REPO>
-git add .
-git commit -m "chore: scaffold backend"
-git push -u origin prod
-git switch -c devl
-git push -u origin devl
-```
-
-Selecciona `prod` como rama predeterminada en GitHub. El commit inicial lo hará una persona del equipo; este repo local todavía no tiene commits.
-
-## Protección de `prod`
-
-El workflow solo publica un resultado de CI; no activa protecciones por sí mismo. En GitHub, una persona administradora debe configurar una regla para `prod` que exija pull request, al menos una aprobación, aprobación de Code Owners cuando se haya completado `.github/CODEOWNERS`, resolución de conversaciones y el chequeo `test`. Activa también **Require approval of the most recent reviewable push**. GitHub no cuenta la autoaprobación de quien abrió el PR. Conviene proteger también `devl` con PR y CI. Las opciones pueden variar según plan y tipo de repositorio.
-
-## Crear el equipo de Code Owners
-
-En una organización, abre **Organization → Teams → New team**, crea el equipo de revisores, agrega integrantes y dale permiso de escritura (`Write`) en este repositorio. En `.github/CODEOWNERS`, usa `* @organizacion/slug-del-equipo`. En una cuenta personal no hay equipos de organización: usa `* @usuario-github` y dale permiso de escritura a esa cuenta. Cambia los ejemplos antes de activar la exigencia de Code Owners.
-_
+- Ramas de tarea `CM-XX-...` → PR a `devl` → PR de `devl` a `prod` para liberar.
+- Proteger `prod` (PR, aprobación, chequeo `test`) y `devl` (PR + CI).

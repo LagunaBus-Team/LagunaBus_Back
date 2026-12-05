@@ -5,9 +5,9 @@
 -- por lo que se puede recrear sin pérdida de datos.
 BEGIN;
 
-DROP TABLE IF EXISTS public.reviews;
+DROP TABLE IF EXISTS reviews;
 
-CREATE TABLE public.reviews (
+CREATE TABLE reviews (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   ruta_id UUID NOT NULL REFERENCES public.routes (id) ON DELETE CASCADE,
   usuario_id UUID NOT NULL REFERENCES public.profiles (id) ON DELETE CASCADE,
@@ -18,8 +18,8 @@ CREATE TABLE public.reviews (
   UNIQUE (ruta_id, usuario_id)
 );
 
-CREATE INDEX reviews_ruta_id_idx ON public.reviews (ruta_id);
-CREATE INDEX reviews_usuario_id_idx ON public.reviews (usuario_id);
+CREATE INDEX reviews_ruta_id_idx ON reviews (ruta_id);
+CREATE INDEX reviews_usuario_id_idx ON reviews (usuario_id);
 
 ALTER TABLE public.reviews ENABLE ROW LEVEL SECURITY;
 
