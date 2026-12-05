@@ -81,7 +81,6 @@ export const autenticacionController = {
     } catch (err) { next(err); }
   },
 
-  // --- MFA / TOTP ---
 
   async mfaIniciar(req, res, next) {
     try {
