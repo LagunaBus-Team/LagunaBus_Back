@@ -1,0 +1,34 @@
+ENTORNO
+Ramas probadas: Back CM-38-desvios-temporales; Front CM-28-modulo-de-rutas.
+Back aislado en 127.0.0.1:3210 y Front en 127.0.0.1:5179, con respuestas simuladas para flujos de autenticacion. No habia credenciales de Supabase de desarrollo y no se probaron datos reales.
+Comandos: Back npm test (43/43); Front npm test (3/3); pruebas locales con scripts node --input-type=module.
+Fecha: 04/12/2026.
+
+ID | Estado | Resultado obtenido | Evidencia | Observaciones | Fecha (dd/mm/aaaa)
+TC-AUTH-001 | Aprobado | Login simulado respondio 200; el Front guardo lb_token y navego a /inicio | Stub local de autenticacion y respuesta API interceptada en navegador | Flujo probado con respuestas simuladas; no se uso cuenta real | 04/12/2026
+TC-AUTH-002 | Aprobado | Login simulado como admin respondio 200 y abrio /admin | Stub local de autenticacion y respuesta API interceptada en navegador | Rol y sesion simulados | 04/12/2026
+TC-AUTH-003 | Aprobado | Login vacio mostro la alerta y no envio solicitud | Navegador en /login | Sin observaciones | 04/12/2026
+TC-AUTH-004 | Aprobado | Correo mal formado respondio 400 | POST local /api/v1/auth/login con correo invalido -> 400 | Sin observaciones | 04/12/2026
+TC-AUTH-005 | Aprobado | Credenciales incorrectas simuladas respondieron 401 sin token | Stub local de autenticacion -> 401 | No se uso una cuenta real | 04/12/2026
+TC-AUTH-006 | Aprobado | Error de limite de intentos simulado respondio 429 sin token | Stub local del proveedor de autenticacion -> 429 | Sin observaciones | 04/12/2026
+TC-AUTH-007 | Bloqueado | Registro simulado respondio 201, pero no se pudo verificar la persistencia; el upsert de perfil fallo contra localhost | POST de registro con Auth simulado; upsert local devolvio 404 | Falta Supabase de desarrollo; no considerar el registro persistido ni validado de extremo a extremo | 04/12/2026
+TC-AUTH-008 | Aprobado | Nombre de 1 caracter respondio 400; 2 caracteres superaron esta regla | POST local de registro y validacion del esquema Zod | La variante valida se comprobo en el esquema, no mediante persistencia | 04/12/2026
+TC-AUTH-009 | Aprobado | Contrasenas cortas o sin mayuscula, minuscula, numero o caracter especial fueron rechazadas; una valida fue aceptada por el esquema | Validacion local de registroSchema con todas las variantes indicadas | No se intento registrar una cuenta real | 04/12/2026
+TC-AUTH-010 | Fallido | El payload de registro omitio usuario | Navegador en /registro; solicitud capturada: {nombre, correo, contrasena} | El campo capturado por el Front no llega al backend | 04/12/2026
+TC-AUTH-011 | Aprobado | Esquema acepta usuario omitido y longitudes 3/50; rechaza 2/51; API devolvio 400 para 2/51 | Validacion Zod y solicitudes locales de registro | Valores validos comprobados a nivel de esquema | 04/12/2026
+TC-AUTH-012 | Aprobado | Duplicado de correo simulado respondio 409; las pruebas automatizadas cubren conflicto de usuario | Stub local de autenticacion -> 409; npm test (43/43), test/auth-profile.test.js | Duplicados comprobados con stubs/pruebas, no contra Supabase de desarrollo | 04/12/2026
+TC-AUTH-013 | Aprobado | Verificacion sin token respondio 401 | GET local /api/v1/auth/verificar sin Authorization -> 401 | Sin observaciones | 04/12/2026
+TC-AUTH-014 | Aprobado | Token invalido/expirado simulado respondio 401 | Stub local de verificacion de token -> 401 | Sin observaciones | 04/12/2026
+TC-AUTH-015 | Aprobado | Usuario simulado en /admin fue redirigido a /inicio; visitante sin sesion a /login | Navegador con sesion/rol simulado | Sin observaciones | 04/12/2026
+TC-AUTH-016 | Aprobado | Logout simulado respondio correctamente; el Front elimino lb_token y navego a /login | Stub local de logout y navegador | No se comprobo revocacion del token en Supabase | 04/12/2026
+TC-AUTH-017 | Aprobado | PATCH de perfil respondio 200 y recorto espacios del usuario | npm test (43/43), prueba de PATCH en test/auth-profile.test.js | Prueba automatizada con mocks | 04/12/2026
+TC-AUTH-018 | Aprobado | Cuerpo vacio, campo adicional y usuarios fuera de rango respondieron 400 | PATCH local de perfil y validacion del esquema | Sin observaciones | 04/12/2026
+TC-AUTH-019 | Aprobado | Sin archivo, MIME no permitido y archivo mayor de 2 MB respondieron 400; PNG de 2 MB, JPG y WebP fueron aceptados | POST local de avatar con autenticacion y actualizacion simuladas; npm test valido PNG y servicio estatico | Los archivos temporales se limpiaron; no se verifico persistencia en Supabase | 04/12/2026
+
+BUGS
+ID Bug | Test case relacionado | Descripcion | Pasos para reproducir (en una linea, separados por " <br> ") | Severidad (Alta/Media/Baja) | Fecha
+BUG-AUTH-001 | TC-AUTH-010 | El registro del Front captura usuario, pero no lo incluye en la solicitud enviada al backend. | 1. Abrir /registro <br> 2. Completar el campo usuario y los demas datos <br> 3. Enviar el formulario <br> 4. Inspeccionar el payload | Media | 04/12/2026
+BUG-AUTH-002 | TC-AUTH-007 | En la prueba local sin Supabase, fallo el upsert del perfil y el endpoint aun asi respondio 201. Posible exito parcial; requiere confirmacion en Supabase de desarrollo. | 1. Enviar registro con Auth simulado y BD no disponible <br> 2. Observar el error 404 del upsert local <br> 3. Observar la respuesta 201 | Media | 04/12/2026
+
+Conteo de AUTH
+Aprobado: 17 / Fallido: 1 / Bloqueado: 1 / Pendiente: 0

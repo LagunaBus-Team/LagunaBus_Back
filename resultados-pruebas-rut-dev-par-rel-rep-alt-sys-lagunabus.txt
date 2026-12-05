@@ -1,0 +1,110 @@
+ENTORNO
+Ramas probadas: Back CM-38-desvios-temporales; Front CM-28-modulo-de-rutas.
+Backend: npm test -> Aprobado (43/43). Pruebas HTTP adicionales en servidor Express efimero de loopback, sin configuracion de Supabase; el proceso aviso que faltan SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY.
+Frontend: npm test -> Aprobado (3/3); npm run build -> Aprobado, con advertencia informativa por chunk de 503.72 kB. Dev server local en 127.0.0.1:5179.
+Se usaron stubs de Supabase en node:test y respuestas API interceptadas para ejercicios de UI; las pruebas manuales API locales no hicieron escrituras reales. No se conecto a produccion ni a una base Supabase de desarrollo.
+Fecha: 04/12/2026.
+
+ID | Estado | Resultado obtenido | Evidencia | Observaciones | Fecha (dd/mm/aaaa)
+TC-RUT-001 | Bloqueado | No se pudo comprobar el catalogo contra datos activos e inactivos de una base disponible | npm test (43/43), servicio de rutas con DB simulada | Falta Supabase de desarrollo para verificar ambas consultas y orden sobre datos persistidos | 04/12/2026
+TC-RUT-002 | Aprobado | activo=1, TRUE y otro devolvieron HTTP 400 | GET local /api/v1/rutas?activo={1,TRUE,otro} -> 400 | Sin escrituras; validacion HTTP ejecutada en loopback | 04/12/2026
+TC-RUT-003 | Aprobado | Servicio devolvio ruta por UUID y el caso sin desvio vigente queda en null | npm test, test/rutas.test.js: lectura publica e inclusion de ruta por identificador | Modelo de datos simulado; no se consulto Supabase | 04/12/2026
+TC-RUT-004 | Aprobado | UUID mal formado devolvio HTTP 400 | GET local /api/v1/rutas/abc -> 400 | Sin observaciones | 04/12/2026
+TC-RUT-005 | Bloqueado | No se verifico HTTP 404 para ruta inexistente contra una API con almacenamiento disponible | La prueba de servicio de rutas usa fixture local; no se hizo consulta a Supabase | Falta base de desarrollo para comprobar el endpoint y su respuesta real | 04/12/2026
+TC-RUT-006 | Aprobado | Busqueda simulada encontro Sur por nombre y por numero R-03 | Navegador /rutas con respuesta API interceptada | Catalogo completamente simulado; no son rutas reales | 04/12/2026
+TC-RUT-007 | Aprobado | Filtro de tarifa dejo 2 rutas; horarios manana/dia/noche dieron 1/2/1 y los ordenes por nombre y tarifa fueron correctos | Navegador /rutas con cuatro rutas ficticias a las 08:00, 09:00, 16:59 y 17:00 | Fixtures y API simulados | 04/12/2026
+TC-RUT-008 | Aprobado | Busqueda sin coincidencias mostro el mensaje de lista vacia | Navegador /rutas con catalogo ficticio | API interceptada; no se consultaron datos reales | 04/12/2026
+TC-RUT-009 | Aprobado | Servicio asigno la ruta al route_admin autenticado y rechazo otro rol | npm test, test/rutas.test.js: creacion y asignacion | Prueba automatizada con cliente DB simulado; no se hizo persistencia real | 04/12/2026
+TC-RUT-010 | Aprobado | Mutaciones protegidas rechazan falta de autenticacion | npm test, test/rutas-api.test.js: mutaciones requieren autenticacion | Prueba local automatizada; sin cambios en datos | 04/12/2026
+TC-RUT-011 | Aprobado | Servicio rechazo crear ruta para otro rol | npm test, test/rutas.test.js: creacion por route_admin | Autorizacion y almacenamiento simulados | 04/12/2026
+TC-RUT-012 | Aprobado | Nombre faltante y propiedad adicional devolvieron HTTP 400 | POST local /api/v1/rutas con cuerpo vacio y campo extra -> 400 | Bypass de desarrollo solo en el proceso efimero; validacion real del endpoint, sin guardar | 04/12/2026
+TC-RUT-013 | Aprobado | Geometrias Point, LineString de un punto y coordenada fuera de rango devolvieron HTTP 400 | POST local /api/v1/rutas con variantes GeoJSON -> 400 | No se ejecutaron escrituras validas | 04/12/2026
+TC-RUT-014 | Aprobado | Estado verificado sin fecha devolvio HTTP 400; fecha ISO con offset supera el esquema | POST local sin fecha -> 400; crearRutaSchema con fecha valida -> aceptado | La variante valida se comprobo en esquema y no se envio a persistencia | 04/12/2026
+TC-RUT-015 | Aprobado | Servicio actualizo campos parciales para propietario y rechazo administrador ajeno | npm test, test/rutas.test.js: actualizacion y propiedad | DB simulada; no se hizo PATCH persistente | 04/12/2026
+TC-RUT-016 | Aprobado | Servicio rechazo la edicion por route_admin no asignado | npm test, test/rutas.test.js: actualizacion requiere propietario | Resultado con fixture local | 04/12/2026
+TC-RUT-017 | Aprobado | PATCH vacio y con campo ajeno devolvio HTTP 400 | PATCH local /api/v1/rutas/{uuid} con {} y campo extra -> 400 | Validacion de endpoint; sin DB | 04/12/2026
+TC-RUT-018 | Aprobado | Servicio desactivo logicamente la ruta y la dejo con activo=false | npm test, test/rutas.test.js: actualizar/eliminar requiere propietario; baja logica | Prueba con DB simulada | 04/12/2026
+TC-RUT-019 | Aprobado | Servicio tradujo numero duplicado a conflicto 409 | npm test, test/rutas.test.js: numeros duplicados | Conflicto simulado; sin Supabase | 04/12/2026
+TC-RUT-020 | Bloqueado | No se comprobo respuesta HTTP 500 segura ante fallo de DB en produccion | npm test comprueba propagacion del error del servicio, no la respuesta de produccion | Falta entorno de fallo controlado de DB; no se provo una consulta real | 04/12/2026
+TC-DEV-001 | Aprobado | Servicio registro desvio, preservo geometria base y guardo geometria alterna | npm test, test/rutas.test.js: registro de desvio | Cliente DB simulado; no se guardo en Supabase | 04/12/2026
+TC-DEV-002 | Aprobado | Motivo vacio devolvio HTTP 400; utilidad Front rechaza motivo vacio | POST local /api/v1/rutas/{uuid}/desvios -> 400; npm test Front (3/3) | Comprobacion Front automatizada y API local; sin persistencia | 04/12/2026
+TC-DEV-003 | Aprobado | Motivo de 2001 caracteres devolvio HTTP 400; 2000 supera el esquema | POST local con 2001 -> 400; crearDesvioSchema con 2000 -> aceptado | Limites comprobados sin crear registro | 04/12/2026
+TC-DEV-004 | Aprobado | GeoJSON LineString y fechas ISO con offset preparan un payload valido | npm test Front (3/3), test/desvios.test.js; test/rutas.test.js | Tests de utilidad/esquema; respuesta API y persistencia real no comprobadas | 04/12/2026
+TC-DEV-005 | Aprobado | Tipo de geometria, cantidad de puntos y coordenada invalidos devolvieron HTTP 400 | POST local de desvio con tres variantes -> 400; npm test Front (3/3) | Requests de error locales y prueba Front de geometria; no se enviaron datos validos a DB | 04/12/2026
+TC-DEV-006 | Aprobado | Fechas ausentes, ISO invalido, sin offset, iguales, fin anterior al inicio y fin no posterior devolvieron HTTP 400 | POST local de desvio; test/rutas.test.js; npm test Front (3/3) | Fechas validas con offset aceptadas por esquema; sin escritura de desvio | 04/12/2026
+TC-DEV-007 | Aprobado | Servicio devolvio desvio vigente y Front mostro aviso con motivo y fechas | npm test, test/rutas.test.js; navegador /rutas con desvio API interceptado | UI y API simuladas; no se comprobo aviso desde datos Supabase | 04/12/2026
+TC-DEV-008 | Aprobado | Servicio omitio desvios futuros y vencidos del campo desvio_temporal | npm test, test/rutas.test.js: vigencia [inicio, fin) | Reloj y DB simulados | 04/12/2026
+TC-DEV-009 | Aprobado | Servicio rechazo periodo traslapado con HTTP logico 409 | npm test, test/rutas.test.js: periodos no solapados | DB y periodos controlados en prueba automatizada | 04/12/2026
+TC-DEV-010 | Aprobado | Las mutaciones requieren autenticacion; el servicio verifica rol y propiedad | npm test, test/rutas-api.test.js y test/rutas.test.js | Verificacion automatizada con mocks; no se uso token real | 04/12/2026
+TC-DEV-011 | Aprobado | Servicio rechazo ruta ajena y desvio sin geometria base | npm test, test/rutas.test.js: propiedad y geometria base | Datos y cliente DB simulados | 04/12/2026
+TC-DEV-012 | Bloqueado | No se provo fallo controlado de DB para comprobar respuesta 500 de produccion | No hay prueba de integracion de escritura a route_changes en npm test | Sin Supabase de desarrollo ni servicio de fallo aislado | 04/12/2026
+TC-PAR-001 | Bloqueado | No se pudo listar paradas persistidas ni comprobar total y orden del backend | No hay suite automatizada de paradas; SUPABASE_URL/clave de servicio ausentes | Requiere base Supabase de desarrollo con fixtures | 04/12/2026
+TC-PAR-002 | Bloqueado | No se probaron busqueda ni filtros de paradas sobre datos persistidos | Sin endpoint conectado a una base de desarrollo | No se consulto ni modifico una base real | 04/12/2026
+TC-PAR-003 | Bloqueado | No se comprobó el resultado de activo=1 con datos activos e inactivos | API depende de consulta de paradas; no hay fixtures de DB | Se requiere base de desarrollo | 04/12/2026
+TC-PAR-004 | Bloqueado | No se verificaron respuestas de parada existente e inexistente | No hay datos Supabase disponibles | Se requiere UUID de fixture existente y consulta de desarrollo | 04/12/2026
+TC-PAR-005 | Bloqueado | No se creo parada con usuario admin ni se verificaron defaults persistidos | No hay credenciales de desarrollo ni base conectada | No se intentaron escrituras reales | 04/12/2026
+TC-PAR-006 | Aprobado | Alta sin token devolvio HTTP 401 Token requerido | POST local /api/v1/paradas sin Authorization -> 401 | Prueba aislada, no se escribio nada | 04/12/2026
+TC-PAR-007 | Bloqueado | No se ejecuto alta con token de usuario normal para comprobar HTTP 403 | No hay identidad/rol de desarrollo y la BD de roles no esta disponible | La solicitud sin token se verifico por separado en TC-PAR-006 | 04/12/2026
+TC-PAR-008 | Pendiente | Esquema Zod acepta nombre de 2 caracteres y limites validos; rechaza nombre corto y coordenada aislada/fuera de rango | paradaSchema.safeParse con variantes de limites | No se verifico respuesta HTTP 400 del endpoint autenticado | 04/12/2026
+TC-PAR-009 | Pendiente | Esquema rechaza descripcion/fuente sobre limite y estado no permitido | paradaSchema.safeParse: 500/501, 200/201 y estado invalido | No se verifico respuesta HTTP del endpoint autenticado | 04/12/2026
+TC-PAR-010 | Bloqueado | No se actualizo una parada ni se comprobo persistencia parcial | Requiere token admin y parada de desarrollo; no hay DB conectada | No se hicieron mutaciones reales | 04/12/2026
+TC-PAR-011 | Bloqueado | No se alterno estado persistido de parada | Requiere parada existente y rol admin en Supabase de desarrollo | Sin datos de desarrollo | 04/12/2026
+TC-PAR-012 | Bloqueado | No se elimino parada ni relaciones | Requiere fixtures relacionados y base de desarrollo | No se ejecutaron DELETE reales | 04/12/2026
+TC-PAR-013 | Aprobado | Coordenadas vacias permitidas; coordenadas validas mostraron vista previa y payload numerico; formatos/rangos invalidos impidieron envio | Navegador /admin/paradas con login y API simulados | El POST 201 fue interceptado; no se creo parada en DB | 04/12/2026
+TC-PAR-014 | Aprobado | POST y DELETE 500 mostraron error; PATCH 500 de activar/desactivar solo genero error de consola, sin aviso visible | Navegador /admin/paradas con respuestas 500 interceptadas | Comportamiento de toggle registrado como hallazgo UX: BUG-PAR-001 | 04/12/2026
+TC-REL-001 | Bloqueado | No se consultaron relaciones ruta-parada persistidas ni su orden | No hay suite automatizada route_stops ni base Supabase disponible | Requiere ruta con relaciones en datos de desarrollo | 04/12/2026
+TC-REL-002 | Bloqueado | No se comprobo ruta existente sin paradas | GET requiere consulta de datos; no hay DB conectada | No se usaron datos reales | 04/12/2026
+TC-REL-003 | Bloqueado | No se verifico 404 de ruta inexistente en endpoint de relaciones | Requiere consultar route_stops y routes de desarrollo | Sin Supabase de desarrollo | 04/12/2026
+TC-REL-004 | Bloqueado | No se listaron rutas enlazadas a parada existente | No hay fixture de parada/relaciones | No se consulto una base real | 04/12/2026
+TC-REL-005 | Bloqueado | No se verificaron lecturas publicas para recursos existentes | Sin ruta/parada persistida disponible; no se intento lectura que pudiera salir a servicios configurados | Requiere datos de desarrollo | 04/12/2026
+TC-REL-006 | Bloqueado | No se asigno parada a ruta | Requiere ruta, parada y autenticacion de desarrollo | No se hicieron escrituras reales | 04/12/2026
+TC-REL-007 | Bloqueado | Asignacion sin token devolvio HTTP 401; no se probo mutacion con token de usuario | POST local /api/v1/rutas/{uuid}/paradas sin token -> 401 | Falta identidad/DB para comprobar rol y propiedad con sesion valida | 04/12/2026
+TC-REL-008 | Bloqueado | No se pudo comprobar orden invalido por endpoint, que consulta ruta y parada antes de validar orden | Sin fixtures de ruta/parada y DB de desarrollo | No se intento request que alcanzara la consulta de datos | 04/12/2026
+TC-REL-009 | Bloqueado | No se verificaron referencias UUID validas inexistentes | Requiere consultar routes/stops de desarrollo | Sin Supabase | 04/12/2026
+TC-REL-010 | Bloqueado | No se reordenaron relaciones persistidas | Requiere datos y usuario autenticado de desarrollo | No se hicieron escrituras | 04/12/2026
+TC-REL-011 | Bloqueado | No se probo reordenamiento vacio ni borrado por sentido contra una ruta existente | El servicio consulta la ruta y parada antes de operar | Sin datos de desarrollo | 04/12/2026
+TC-REL-012 | Bloqueado | No se probo asignacion/retiro desde panel contra una API con relaciones disponibles | La UI y los endpoints requieren relaciones y autorizacion coherentes | No se simulo el flujo completo de trayecto | 04/12/2026
+TC-REP-001 | Aprobado | Servicio crea reporte pendiente asociado a ruta y evalua alertas | npm test, test/reportes.test.js: crea reporte pendiente y evalua alertas | Cliente DB y evaluador de alertas simulados; no es escritura real | 04/12/2026
+TC-REP-002 | Aprobado | Servicio crea reporte asociado solo a parada y no evalua alertas de ruta | npm test, test/reportes.test.js: caso solo parada | Persistencia simulada | 04/12/2026
+TC-REP-003 | Aprobado | Reporte sin ruta ni parada devolvio HTTP 400 | POST local autenticado /api/v1/reportes sin referencias -> 400 | Token verificado por stub local; sin insercion | 04/12/2026
+TC-REP-004 | Aprobado | ruta_id y parada_id mal formados devolvieron HTTP 400 | POST local /api/v1/reportes con cada UUID invalido -> 400 | Token simulado; no se alcanzo persistencia | 04/12/2026
+TC-REP-005 | Aprobado | Tipo fuera de enum devolvio HTTP 400; tipos permitidos superaron esquema | POST local tipo=otro -> 400; crearReporteSchema valido para bloqueo/choque/desvio/lentitud | Variantes validas comprobadas solo por esquema, sin crear reportes | 04/12/2026
+TC-REP-006 | Aprobado | Solo latitud o solo longitud devolvio HTTP 400; ambas o ninguna superan esquema | POST local con coordenada incompleta -> 400; crearReporteSchema | Sin escrituras | 04/12/2026
+TC-REP-007 | Aprobado | Latitud/longitud fuera de rango devolvieron HTTP 400; extremos inclusivos pasan esquema | POST local con 91/181 -> 400; crearReporteSchema con limites | Sin escrituras | 04/12/2026
+TC-REP-008 | Aprobado | Descripcion de 2001 caracteres devolvio HTTP 400; 2000 pasa esquema | POST local de reporte -> 400; crearReporteSchema | No se verifico persistencia de normalizacion de espacios en BD | 04/12/2026
+TC-REP-009 | Aprobado | Campo usuario_id adicional devolvio HTTP 400 | POST local autenticado con campo adicional -> 400 | Usuario autenticado fue stub; no se inserto | 04/12/2026
+TC-REP-010 | Aprobado | Reporte sin token devolvio HTTP 401 | POST local /api/v1/reportes sin Authorization -> 401 | Sin observaciones | 04/12/2026
+TC-REP-011 | Pendiente | Suite comprueba que con cinco reportes previos el siguiente se limita con 429; no se verifico por separado crear el quinto con cuatro previos | npm test, test/reportes.test.js: limite diario con reloj y DB simulados | Falta completar el caso del quinto reporte | 04/12/2026
+TC-REP-012 | Pendiente | No se ejecuto cruce de medianoche UTC con conteo de reportes | test/reportes.test.js fija hora, pero no cambia el dia UTC | Falta prueba de rollover con reloj controlado | 04/12/2026
+TC-REP-013 | Bloqueado | No se simulo error de restriccion DB 23514 en el endpoint | Sin fixture de error de base de datos configurado para la API | Se requiere entorno de integracion aislado | 04/12/2026
+TC-REP-014 | Bloqueado | No se provo error de conteo/insercion para verificar respuesta 500 generica | No hay Supabase de desarrollo ni stub de error de persistencia en prueba API | No se ejecuto escritura real | 04/12/2026
+TC-ALT-001 | Aprobado | Servicio lista alertas de las rutas asignadas e incluye datos de ruta | npm test, test/alertas.test.js: route_admin lista/revisa sus rutas | Cliente DB y perfil simulados | 04/12/2026
+TC-ALT-002 | Pendiente | No se ejecutaron filtros HTTP por estado y ruta_id con resultado de alertas | Suite prueba listado por asignacion, no la combinacion de filtros del endpoint | Falta usuario admin y datos de desarrollo | 04/12/2026
+TC-ALT-003 | Pendiente | Esquema rechaza estado, UUID y query adicional invalidos | listarAlertasQuerySchema.safeParse | No se verifico respuesta HTTP del endpoint; rol admin consulta BD antes de validacion | 04/12/2026
+TC-ALT-004 | Aprobado | Listado sin token devolvio HTTP 401 | GET local /api/v1/alertas sin Authorization -> 401 | Sin observaciones | 04/12/2026
+TC-ALT-005 | Bloqueado | No se probo token valido de usuario no admin para respuesta 403 | Middleware consulta rol; no hay identidad/roles de Supabase de desarrollo | Sin token se comprobo 401 en TC-ALT-004 | 04/12/2026
+TC-ALT-006 | Aprobado | Servicio excluyo alertas de rutas ajenas y devolvio solo las propias | npm test, test/alertas.test.js: alcance por asignacion | Fixture y cliente DB simulados | 04/12/2026
+TC-ALT-007 | Aprobado | Transicion a en_revision respondio correctamente en servicio y asigno revisor | npm test, test/alertas.test.js: actualizacion de estado | DB y perfil simulados; no endpoint contra Supabase | 04/12/2026
+TC-ALT-008 | Aprobado | Transicion no permitida y cambio desde estado terminal fueron rechazados con 409 | npm test, test/alertas.test.js: transiciones | Prueba de servicio con fixture local | 04/12/2026
+TC-ALT-009 | Pendiente | Esquema rechaza estado fuera de enum y propiedad adicional | actualizarEstadoAlertaSchema.safeParse | No se verifico respuesta HTTP con rol admin | 04/12/2026
+TC-ALT-010 | Pendiente | Esquema de alerta rechaza UUID mal formado | alertaIdSchema.safeParse | No se verifico respuesta HTTP con rol admin | 04/12/2026
+TC-ALT-011 | Bloqueado | No se comprobo HTTP 404 para alerta inexistente con estado valido | El endpoint requiere rol admin y consulta de alertas; no hay DB conectada | Falta fixture de desarrollo | 04/12/2026
+TC-ALT-012 | Aprobado | Servicio rechazo actualizacion de alerta en ruta ajena con 403 | npm test, test/alertas.test.js: route_admin revisa sus rutas asignadas | DB/roles simulados | 04/12/2026
+TC-ALT-013 | Aprobado | Cuatro usuarios distintos dentro de ventana generan alerta pendiente | npm test, test/alertas.test.js: umbral de cuatro en 60 minutos | Reloj y DB simulados | 04/12/2026
+TC-ALT-014 | Aprobado | Servicio deduplico usuarios, actualizo alerta activa y permitio nueva tras cierre y umbral posterior | npm test, test/alertas.test.js: deduplicacion, alertas activas/terminales | Reloj y DB simulados | 04/12/2026
+TC-SYS-001 | Aprobado | Health respondio HTTP 200 con status=ok | GET local /api/v1/health -> 200 | Servidor local efimero | 04/12/2026
+TC-SYS-002 | Aprobado | Ruta desconocida respondio HTTP 404 con JSON uniforme | GET local /api/v1/no-existe -> 404, ok=false | Servidor local efimero | 04/12/2026
+TC-SYS-003 | Bloqueado | No se genero error interno controlado en modo production para verificar ausencia de stack | No se ejecuto fallo de servicio contra Supabase ni se inyecto ruta de error | Falta entorno de integracion controlado | 04/12/2026
+TC-SYS-004 | Aprobado | JSON incompleto devolvio HTTP 400 en middleware de parseo | POST local /api/v1/reportes con cuerpo "{" -> 400 | En development la respuesta incluye stack; no se evaluo production aqui | 04/12/2026
+TC-SYS-005 | Aprobado | Payload mayor a 100 KB devolvio HTTP 413 antes de controlador | POST local /api/v1/reportes con JSON de mas de 100 KB -> 413 | En development la respuesta incluye stack; no hubo escritura | 04/12/2026
+TC-SYS-006 | Aprobado | Preflight permitido devolvio 204 con ACAO configurado; origen no permitido no recibio ACAO coincidente con su origen | OPTIONS local desde 127.0.0.1:5179 y http://untrusted.invalid | En ambos casos el servidor envio ACAO con el origen configurado; el valor no coincide con el origen no permitido | 04/12/2026
+TC-SYS-007 | Aprobado | Sin X-Powered-By; avatar de prueba respondio 200 con nosniff y cache 30 dias immutable | GET local de health y avatar temporal; test/auth-profile.test.js | Auth y actualizacion simuladas; archivo temporal eliminado | 04/12/2026
+TC-SYS-008 | Aprobado | URL no registrada mostro Pagina no encontrada y enlace Volver al inicio | Navegador local /pagina-inexistente; snapshot DOM | Se verifico presencia del enlace, no se completo el click de regreso | 04/12/2026
+
+BUGS
+ID Bug | Test case relacionado | Descripcion | Pasos para reproducir (en una linea, separados por " <br> ") | Severidad (Alta/Media/Baja) | Fecha
+BUG-PAR-001 | TC-PAR-014 | Si falla activar/desactivar una parada, el Front solo escribe el error en consola y no informa al usuario; en contraste, el error de eliminacion si aparece en pantalla. | 1. Abrir /admin/paradas con API autenticada <br> 2. Simular HTTP 500 en PATCH /api/v1/paradas/:id/desactivar <br> 3. Pulsar Desactivar <br> 4. Observar consola y ausencia de mensaje visible | Media | 04/12/2026
+
+Conteo de casos faltantes
+Aprobado: 56 / Fallido: 0 / Bloqueado: 30 / Pendiente: 8
+Total: 94
